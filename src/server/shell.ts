@@ -90,18 +90,18 @@ export const getShell = createServerFn({ method: 'GET' }).handler(async () => {
     .orderBy(desc(count()), desc(max(entry.createdAt)))
 
   // Notes logged in the member's pockets lately, by anyone, suggest themselves as a note is typed:
-  // most used first, each with the category and amount it had the last time.
+  // most used first, each with the wording, category and amount it had the last time ("coffee" and "Coffee" are one note).
   const pastNotes = await db
     .select({
       pocketId: entry.pocketId,
       kind: entry.kind,
-      note: entry.note,
+      note: sql<string>`(array_agg(${entry.note} order by ${entry.createdAt} desc))[1]`,
       categoryId: sql<string | null>`(array_agg(${entry.categoryId} order by ${entry.createdAt} desc))[1]`,
       amount: sql<number>`(array_agg(${entry.amount} order by ${entry.createdAt} desc))[1]`,
     })
     .from(entry)
     .where(and(inArray(entry.pocketId, pocketIds), ne(entry.note, ''), gte(entry.occurredOn, addDays(today, -90))))
-    .groupBy(entry.pocketId, entry.kind, entry.note)
+    .groupBy(entry.pocketId, entry.kind, sql`lower(${entry.note})`)
     .orderBy(desc(count()), desc(max(entry.createdAt)))
 
   const pockets = await Promise.all(
@@ -141,10 +141,8 @@ export const getShell = createServerFn({ method: 'GET' }).handler(async () => {
           .filter((r) => r.pocketId === p.id && r.categoryId && cats.some((c) => c.id === r.categoryId))
           .slice(0, 5)
           .map((r) => ({ categoryId: r.categoryId!, amount: r.amount, note: r.note })),
-        // shortcut: capped at 200 notes per pocket so the shell stays small; page it if households log far more.
         pastNotes: pastNotes
           .filter((n) => n.pocketId === p.id)
-          .slice(0, 200)
           .map(({ kind, note, categoryId, amount }) => ({ kind, note, amount, categoryId: cats.some((c) => c.id === categoryId) ? categoryId : null })),
         // Bills still to pay this cycle become one-tap chips in the add sheet.
         dueBills: bills

@@ -64,7 +64,17 @@ function isLetterSymbol(s: string) {
 /** The largest amount Pao stores, in hundredths (20,000,000): the database column is a 32-bit integer. */
 export const maxAmount = 2_000_000_000
 
-const keyboardOps: Record<string, string> = { '-': '−', '*': '×', '/': '÷' }
+/** The operators a typed amount can hold. */
+export const operators = ['+', '−', '×', '÷'] as const
+export type Operator = (typeof operators)[number]
+// What a keyboard types for them; + is already itself.
+const keyboardOps: Record<string, Operator> = { '-': '−', '*': '×', x: '×', X: '×', '/': '÷' }
+
+/** Whether a typed amount is a sum still to work out, like "120+45", rather than one number. */
+export const isSum = (text: string) => /[+−×÷]\d/.test(text)
+
+/** A stored amount as a field shows it: plain digits, like "165" or "33.33". */
+export const fieldAmount = (hundredths: number) => String(hundredths / 100)
 
 /**
  * What an amount field keeps of what is typed: digits and one decimal point, at most 7 digits before it and 2 after,
@@ -74,7 +84,7 @@ const keyboardOps: Record<string, string> = { '-': '−', '*': '×', '/': '÷' }
 export function typedAmount(input: string, sums = false) {
   const kept = sums
     ? input
-        .replace(/[-*/xX]/g, (c) => keyboardOps[c] ?? '×')
+        .replace(/[-*/xX]/g, (c) => keyboardOps[c])
         .replace(/[^\d.+−×÷]/g, '')
         // An operator typed after another replaces it; one with no number before it goes.
         .replace(/[+−×÷]+(?=[+−×÷])/g, '')
@@ -92,7 +102,7 @@ export function typedAmount(input: string, sums = false) {
 
 /**
  * Parse a typed amount in `currency`, allowing sums like "120+45" or "900÷3" (× and ÷ before + and −).
- * A trailing operator is ignored, so a sum still being typed counts. Returns hundredths, or null if invalid.
+ * A trailing operator or point is ignored, so an amount still being typed counts. Returns hundredths, or null if invalid.
  */
 export function parseAmount(input: string, currency: string): number | null {
   // Symbols ($, ฿) may go anywhere; letters only as a currency code or code-style symbol at either end.
@@ -100,9 +110,10 @@ export function parseAmount(input: string, currency: string): number | null {
     .replace(/[,\s]/g, '')
     .replace(/^\p{L}+\p{Sc}?|\p{L}+\p{Sc}?$/gu, (s) => (isLetterSymbol(s) ? '' : s))
     .replace(/\p{Sc}/gu, '')
-    .replace(/[-*/]/g, (c) => keyboardOps[c])
+    .replace(/[-*/xX]/g, (c) => keyboardOps[c])
     .replace(/[+−×÷]$/, '')
-  if (!/^\d+(\.\d{1,2})?([+−×÷]\d+(\.\d{1,2})?)*$/.test(clean)) return null
+  // Each number: "12", "12.", "12.5" or ".5".
+  if (!/^(\d+(\.\d{0,2})?|\.\d{1,2})([+−×÷](\d+(\.\d{0,2})?|\.\d{1,2}))*$/.test(clean)) return null
   // Each +/− term is a product, worked out before the terms are added.
   const value = clean.split(/(?=[+−])/).reduce((total, term) => {
     const [first, ...factors] = term.replace(/^[+−]/, '').split(/(?=[×÷])/)

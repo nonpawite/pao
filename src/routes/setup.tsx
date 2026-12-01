@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { oneTapClass } from '#/components/app/add-entry'
 import { dayChoices, pickerClass } from '#/components/app/bill-form'
 import { makeT } from '#/components/app/context'
-import { Board, BoardLine, CategoryGlyph, DayStrip, Flap, Group, Row, Segmented, glyphFor, useDocumentTitle } from '#/components/app/kit'
+import { Board, BoardLine, CategoryGlyph, DayStrip, Flap, Group, Row, Segmented, SumResult, glyphFor, useDocumentTitle } from '#/components/app/kit'
 import { Picker, currencyOptions } from '#/components/app/picker'
 import { ThemeSwitch } from '#/components/app/theme'
 import { Button } from '#/components/ui/button'
@@ -266,6 +266,7 @@ function Setup() {
                             className="font-board font-medium"
                           />
                         </div>
+                        <SumResult text={openRow.amount} amount={parseAmount(openRow.amount, currency)} money={money} />
                         {rowError && (
                           <p id="setup-limit-error" role="alert" className="text-[13px] text-over-text">
                             {rowError}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { compactMoney, currencySymbol, defaultCurrency, formatMoney, isCurrency, maxAmount, parseAmount, totalsByCurrency, typedAmount } from './money.ts'
+import { compactMoney, fieldAmount, isSum, currencySymbol, defaultCurrency, formatMoney, isCurrency, maxAmount, parseAmount, totalsByCurrency, typedAmount } from './money.ts'
 
 test('THB looks the same in English and Thai', () => {
   for (const locale of ['en-GB', 'th-TH']) {
@@ -94,11 +94,27 @@ test('a typed sum is worked out like a calculator: × and ÷ before + and −', 
   assert.equal(parseAmount('12-3', 'THB'), 900)
   assert.equal(parseAmount('12*3', 'THB'), 3_600)
   assert.equal(parseAmount('12/3', 'THB'), 400)
+  assert.equal(parseAmount('35x4', 'THB'), 14_000)
 })
 
-test('a sum still being typed counts up to its last number', () => {
+test('an amount still being typed counts up to its last digit', () => {
   assert.equal(parseAmount('120+', 'THB'), 12_000)
   assert.equal(parseAmount('120×', 'THB'), 12_000)
+  assert.equal(parseAmount('12.', 'THB'), 1_200)
+  assert.equal(parseAmount('.5', 'USD'), 50)
+})
+
+test('a sum is told apart from a plain amount', () => {
+  assert.equal(isSum('120+45'), true)
+  assert.equal(isSum('900÷3'), true)
+  assert.equal(isSum('120+'), false)
+  assert.equal(isSum('120'), false)
+})
+
+test('a stored amount goes back into a field as plain digits', () => {
+  assert.equal(fieldAmount(16_500), '165')
+  assert.equal(fieldAmount(3_333), '33.33')
+  assert.equal(fieldAmount(50), '0.5')
 })
 
 test('a sum that divides by zero or ends at zero or below is no amount', () => {
@@ -114,7 +130,7 @@ test('a sum is rounded once, to what the currency shows', () => {
 })
 
 test('parsing rejects junk', () => {
-  for (const junk of ['', '0', 'abc', '$','1.234', '12..5', '1e3', '12abc3', '12abc', '12 xyz', 'abc12', 'xyz$12']) {
+  for (const junk of ['', '0', 'abc', '$', '1.234', '12..5', '1e3', '12abc3', '12abc', '12 xyz', 'abc12', 'xyz$12']) {
     assert.equal(parseAmount(junk, 'THB'), null, junk)
   }
 })

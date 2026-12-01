@@ -169,7 +169,7 @@ export const th: Messages = {
   overAfterOn: '{category}จะเกิน {amount} วันที่ {day}',
   leftAfterOn: '{category}จะเหลือ {amount} วันที่ {day}',
   pickCategory: 'เลือกหมวด',
-  badAmount: 'ใส่จำนวนเงินที่มากกว่า 0 เช่น 65 หรือ 900÷3',
+  badAmount: 'ใส่จำนวนเงิน เช่น 65 หรือ 900÷3',
   lessThanLast: 'น้อยกว่ารอบก่อน {amount} ณ วันที่ {n}',
   moreThanLast: 'มากกว่ารอบก่อน {amount} ณ วันที่ {n}',
   lessThanPrev: 'น้อยกว่า 3 รอบก่อนหน้า {amount}',

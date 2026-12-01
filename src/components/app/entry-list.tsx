@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 
 import { Button } from '#/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '#/components/ui/dialog'
+import type { EntryKind } from '#/lib/budget'
 import { totalsByCurrency } from '#/lib/money'
 import type { CurrencyTotal } from '#/lib/money'
 import { cn } from '#/lib/utils'
@@ -17,7 +18,7 @@ import { Avatar, glyphFor } from './kit'
 
 type ListEntry = {
   id: string
-  kind: 'expense' | 'income'
+  kind: EntryKind
   amount: number
   note: string
   occurredOn: string

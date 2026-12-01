@@ -1,21 +1,24 @@
 import { Link, useRouter } from '@tanstack/react-router'
 import { CaretDown, CaretRight, Check } from '@phosphor-icons/react'
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
-import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
+import type { HTMLAttributes, KeyboardEvent, MouseEvent, ReactNode } from 'react'
 import { toast } from 'sonner'
 
 import { Button } from '#/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '#/components/ui/dialog'
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '#/components/ui/drawer'
 import { addDays } from '#/lib/budget'
-import { parseAmount, typedAmount } from '#/lib/money'
+import type { EntryKind } from '#/lib/budget'
+import { fieldAmount, operators, parseAmount, typedAmount } from '#/lib/money'
+import type { Operator } from '#/lib/money'
 import { matchNotes } from '#/lib/notes'
+import type { PastNote } from '#/lib/notes'
 import { cn } from '#/lib/utils'
 import { addEntry, deleteEntry, getDayEntries, updateEntry } from '#/server/entries'
 import type { DayEntry } from '#/server/entries'
 import { useCategoryColor } from './charts'
 import { useMoney, useShell, useT } from './context'
-import { Flap, Segmented, glyphFor } from './kit'
+import { Flap, Segmented, SumResult, glyphFor } from './kit'
 import { DatePicker } from './picker'
 
 /** An existing entry to load into the sheet as the line being edited. */
@@ -24,7 +27,7 @@ export type EditTarget = { id: string; pocketId: string; date: string }
 export type BillTarget = { pocketId: string; billId: string; dueOn: string; name: string; categoryId: string | null }
 type Opening = { edit?: EditTarget; bill?: BillTarget }
 /** A line typed but not added when the sheet closed; it comes back on the next open instead of being lost. */
-type Draft = { kind: 'expense' | 'income'; amountText: string; categoryId: string | null; note: string; pocketId: string; date: string }
+type Draft = { kind: EntryKind; amountText: string; categoryId: string | null; note: string; pocketId: string; date: string }
 
 const AddContext = createContext<{ open: () => void; edit: (target: EditTarget) => void; pay: (target: BillTarget) => void }>({
   open: () => {},
@@ -74,7 +77,7 @@ export function AddEntryProvider({ children }: { children: ReactNode }) {
           <DrawerTitle className="sr-only">{t('newExpense')}</DrawerTitle>
           <DrawerDescription className="sr-only">{t('amountHint')}</DrawerDescription>
           <div className="overflow-y-auto px-4 pt-2">
-            <AddEntryForm keypad {...target} draft={draft.current} onDraft={keepDraft} onClose={() => setSheet(false)} />
+            <AddEntryForm phone {...target} draft={draft.current} onDraft={keepDraft} onClose={() => setSheet(false)} />
           </div>
         </DrawerContent>
       </Drawer>
@@ -100,7 +103,8 @@ const focusAmount = (e: Event) => {
   ;(e.currentTarget as HTMLElement).querySelector<HTMLElement>('input[inputmode=decimal]')?.focus()
 }
 
-const operators = ['+', '−', '×', '÷'] as const
+// What a screen reader says for each key of the phone's operator row.
+const operatorLabels = { '+': 'plus', '−': 'minus', '×': 'times', '÷': 'dividedBy', '=': 'equals' } as const
 
 type Keep = { category: boolean; note: boolean }
 const KEEP_KEY = 'keep-next'
@@ -113,24 +117,24 @@ function readKeep(): Keep {
   }
 }
 
-type Line = { kind: 'expense' | 'income'; amount: number; categoryId: string | null; note: string; bankAccountId: string | null; billId?: string; billFor?: string }
+type Line = { kind: EntryKind; amount: number; categoryId: string | null; note: string; bankAccountId: string | null; billId?: string; billFor?: string }
 
 /**
  * B2 tape: the sheet stays open, the day's entries collect on a tape above the line being typed, and each Add saves at once.
  * C1 the batch's date, account and pocket open from the tape header; C2 keep-for-next; C3 day total and limit effect;
  * C5 Enter adds, Cmd/Ctrl+Enter adds and closes; C6 copy a line. Log-again chips add a line without closing.
- * `keypad` is the phone sheet: the phone's own number keyboard types the amount, with a row of + − × ÷ = above it,
- * and the tape sits above the line; otherwise the tape is a second column (desktop).
+ * `phone` is the phone sheet: the phone's own number keyboard types the amount, with a row of + − × ÷ = above it,
+ * and the tape sits above the entry being typed; otherwise the tape is a second column (desktop).
  */
 export function AddEntryForm({
-  keypad,
+  phone,
   edit,
   bill,
   draft: saved,
   onDraft,
   onClose,
 }: {
-  keypad?: boolean
+  phone?: boolean
   edit?: EditTarget
   bill?: BillTarget
   draft?: Draft | null
@@ -143,7 +147,7 @@ export function AddEntryForm({
   const color = useCategoryColor()
   // A plain open picks up a line left typed last time; opening an entry or a bill starts from that instead.
   const draft = edit || bill ? null : saved
-  const [kind, setKind] = useState<'expense' | 'income'>(draft?.kind ?? 'expense')
+  const [kind, setKind] = useState<EntryKind>(draft?.kind ?? 'expense')
   const [pocketId, setPocketId] = useState(edit?.pocketId ?? bill?.pocketId ?? draft?.pocketId ?? shell.activePocketId)
   const [amountText, setAmountText] = useState(draft?.amountText ?? '')
   const [categoryId, setCategoryId] = useState<string | null>(bill?.categoryId ?? draft?.categoryId ?? null)
@@ -307,7 +311,7 @@ export function AddEntryForm({
     setKind(r.kind)
     setCategoryId(r.categoryId)
     setNote(r.note)
-    setAmountText(String(r.amount / 100))
+    setAmountText(fieldAmount(r.amount))
     setEditing(edit ? r : null)
     setOpened(null)
     amountRef.current?.focus()
@@ -364,19 +368,19 @@ export function AddEntryForm({
   }
 
   // The phone's operator row: an operator swaps one just typed; = (also the = key) puts the worked-out sum in the field.
-  function operate(op: (typeof operators)[number] | '=') {
+  function operate(op: Operator | '=') {
     if (op !== '=') return setAmountText((s) => typedAmount(s + op, true))
-    if (amount) setAmountText(String(amount / 100))
+    if (amount) setAmountText(fieldAmount(amount))
   }
 
   // A tap on the phone sheet's chips leaves focus (and so the keyboard) where it is, so nothing jumps.
-  const keepFocus = keypad ? { onMouseDown: (e: MouseEvent) => e.preventDefault() } : {}
+  const keepFocus = phone ? { onMouseDown: (e: MouseEvent) => e.preventDefault() } : {}
 
   // Filled from a past note: its category and, if none is typed yet, the amount it had the last time.
-  function suggest(n: (typeof suggestions)[number]) {
+  function suggest(n: PastNote) {
     setNote(n.note)
     if (n.kind === 'expense' && n.categoryId) setCategoryId(n.categoryId)
-    if (!amountText) setAmountText(String(n.amount / 100))
+    if (!amountText) setAmountText(fieldAmount(n.amount))
   }
 
   // Arrows move through categories like a radio group; Enter adds the focused one.
@@ -477,7 +481,7 @@ export function AddEntryForm({
           className={cn(
             // Rows fill edge to edge with their own inset; the fade, not a scrollbar, says it scrolls.
             '-mx-1.5 grid overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
-            keypad ? 'max-h-[154px]' : 'max-h-[440px]',
+            phone ? 'max-h-[154px]' : 'max-h-[440px]',
             // The fade says earlier lines sit above.
             scrolled && '[mask-image:linear-gradient(to_bottom,transparent,black_32px)]',
           )}
@@ -529,7 +533,7 @@ export function AddEntryForm({
 
   return (
     <form
-      className={cn('grid gap-4', !keypad && 'grid-cols-[minmax(0,1fr)_minmax(0,340px)] gap-0')}
+      className={cn('grid gap-4', !phone && 'grid-cols-[minmax(0,1fr)_minmax(0,340px)] gap-0')}
       onSubmit={(e) => {
         e.preventDefault()
         void submit(false)
@@ -540,7 +544,7 @@ export function AddEntryForm({
         void submit(true)
       }}
     >
-      <div className={cn('grid content-start gap-4', !keypad && 'pr-6')}>
+      <div className={cn('grid content-start gap-4', !phone && 'pr-6')}>
         <div className="flex items-center justify-between gap-3">
           <Segmented
             label={t('newExpense')}
@@ -552,16 +556,16 @@ export function AddEntryForm({
             ]}
             className="w-48"
           />
-          {keypad && <DoneLink onClick={onClose}>{t('done')}</DoneLink>}
+          {phone && <DoneLink onClick={onClose}>{t('done')}</DoneLink>}
         </div>
 
-        {keypad && tapeBlock}
+        {phone && tapeBlock}
 
         {/* The line being typed sits on the board: its note on the left, its amount in flaps on the right. */}
         <div
           className={cn(
             'board grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-sm',
-            keypad ? 'px-3.5 py-3' : 'min-h-20 px-4 py-3',
+            phone ? 'px-3.5 py-3' : 'min-h-20 px-4 py-3',
           )}
         >
           <div className="grid min-w-0 gap-1">
@@ -587,7 +591,7 @@ export function AddEntryForm({
           <label className="group relative flex min-w-24 justify-end">
             <span className="sr-only">{t('amount')}</span>
             <span aria-hidden className="relative py-2">
-              <Flap text={`${symbol}${amountText || '0'}`} dim={!amountText} className={keypad ? 'text-[34px]' : 'text-[32px]'} />
+              <Flap text={`${symbol}${amountText || '0'}`} dim={!amountText} className={phone ? 'text-[34px]' : 'text-[32px]'} />
               <span className="absolute inset-x-0 bottom-0 hidden h-0.5 rounded-full bg-ink group-has-[input:focus]:block" />
             </span>
             {/* The real field lies over the tiles: typing goes to it, the tiles show it. */}
@@ -610,12 +614,11 @@ export function AddEntryForm({
             />
           </label>
         </div>
-        {amountText && !amount ? (
+        {/* Only a finished number can be wrong: "." or "120+" are still being typed. */}
+        {amountText && !amount && /\d$/.test(amountText) ? (
           <span className="-mt-2 text-[13px] text-over-text">{t('badAmount')}</span>
         ) : (
-          // A sum shows what it comes to, which is what Add saves.
-          !!amount &&
-          /[+−×÷]\d/.test(amountText) && <span className="-mt-2 text-right font-board text-[15px] font-semibold text-ink-2">= {money(amount)}</span>
+          <SumResult text={amountText} amount={amount} money={money} className="-mt-2" />
         )}
 
         {effect ? (
@@ -712,51 +715,45 @@ export function AddEntryForm({
           </div>
         )}
 
-        {/* While a note is typed, past notes that match take Log again's place; a tap fills the line but does not save it. */}
-        {note.trim()
-          ? suggestions.length > 0 && (
-              <div className="grid gap-1.5">
-                <span className="caps text-[12px] text-ink-2">{t('pastNotes')}</span>
-                <div className={chipRowClass(keypad)} {...keepFocus}>
-                  {suggestions.map((n) => (
-                    <button key={n.note} type="button" onClick={() => suggest(n)} className={oneTapClass}>
-                      {n.note}
-                      {n.kind === 'expense' && n.categoryId && <span className="text-ink-2">· {catName(n.categoryId)}</span>}
-                      <span className="font-board font-semibold">{money(n.amount)}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )
-          : kind === 'expense' &&
-            pocket.logAgain.length > 0 && (
-              <div className="grid gap-1.5">
-                <span className="caps text-[12px] text-ink-2">{t('logAgain')}</span>
-                <div className={chipRowClass(keypad)} {...keepFocus}>
-                  {pocket.logAgain.map((r) => {
-                    const c = pocket.categories.find((x) => x.id === r.categoryId)
-                    return (
-                      <button
-                        key={`${r.categoryId}-${r.amount}-${r.note}`}
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void save({ kind: 'expense', amount: r.amount, categoryId: r.categoryId, note: r.note, bankAccountId: accountId })}
-                        className={oneTapClass}
-                      >
-                        + {r.note || c?.name} <span className="font-board font-semibold">{money(r.amount)}</span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
+        {/* Past notes that match the typed note take Log again's place; a tap fills the entry being typed but does not save it. */}
+        {suggestions.length > 0 ? (
+          <OneTapRow label={t('pastNotes')} scroll={phone} {...keepFocus}>
+            {suggestions.map((n) => (
+              <button key={n.note} type="button" onClick={() => suggest(n)} className={oneTapClass}>
+                {n.note}
+                {n.kind === 'expense' && n.categoryId && <span className="text-ink-2">· {catName(n.categoryId)}</span>}
+                <span className="font-board font-semibold">{money(n.amount)}</span>
+              </button>
+            ))}
+          </OneTapRow>
+        ) : (
+          kind === 'expense' &&
+          pocket.logAgain.length > 0 && (
+            <OneTapRow label={t('logAgain')} scroll={phone} {...keepFocus}>
+              {pocket.logAgain.map((r) => {
+                const c = pocket.categories.find((x) => x.id === r.categoryId)
+                return (
+                  <button
+                    key={`${r.categoryId}-${r.amount}-${r.note}`}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void save({ kind: 'expense', amount: r.amount, categoryId: r.categoryId, note: r.note, bankAccountId: accountId })}
+                    className={oneTapClass}
+                  >
+                    + {r.note || c?.name} <span className="font-board font-semibold">{money(r.amount)}</span>
+                  </button>
+                )
+              })}
+            </OneTapRow>
+          )
+        )}
 
         {/* On the phone sheet Add and the operator row stay pinned above the keyboard while the options scroll. */}
         <div
           className={cn(
             'grid gap-2',
             // The fade tells you the options continue under the pinned Add.
-            keypad &&
+            phone &&
               'sticky bottom-0 -mx-4 bg-ground px-4 pt-2 before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-[linear-gradient(to_top,var(--ground),transparent)]',
           )}
         >
@@ -765,7 +762,8 @@ export function AddEntryForm({
               {error}
             </p>
           )}
-          <Button type="submit" size="lg" disabled={!canSave} className="w-full">
+          {/* A plain Add leaves the keyboard up for the next entry. */}
+          <Button type="submit" size="lg" disabled={!canSave} className="w-full" {...keepFocus}>
             {editing
               ? t('updateLine')
               : !amount
@@ -775,20 +773,20 @@ export function AddEntryForm({
                   : category
                     ? t('addTo', { amount: money(amount), category: category.name })
                     : t('pickCategory')}
-            {!keypad && (
+            {!phone && (
               <kbd aria-hidden className="rounded-xs border border-current/40 px-1.5 font-board text-[11px] font-semibold">
                 Enter
               </kbd>
             )}
           </Button>
-          {keypad && amountFocus && (
+          {phone && amountFocus && (
             <div role="group" aria-label={t('amountHint')} className="grid grid-cols-5 gap-1.5" {...keepFocus}>
               {([...operators, '='] as const).map((op) => (
                 <button
                   key={op}
                   type="button"
                   onClick={() => operate(op)}
-                  aria-label={t(({ '+': 'plus', '−': 'minus', '×': 'times', '÷': 'dividedBy', '=': 'equals' } as const)[op])}
+                  aria-label={t(operatorLabels[op])}
                   className="grid h-10 place-items-center rounded-sm bg-plate font-board text-[22px] font-semibold active:bg-rule"
                 >
                   {op}
@@ -796,7 +794,7 @@ export function AddEntryForm({
               ))}
             </div>
           )}
-          {!keypad && (
+          {!phone && (
             <p className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-ink-2">
               <KeyHint k="Tab">{t('category')}</KeyHint>
               <KeyHint k={`${mod} Enter`}>{t('addClose')}</KeyHint>
@@ -809,7 +807,7 @@ export function AddEntryForm({
         </p>
       </div>
 
-      {!keypad && (
+      {!phone && (
         <div className="grid content-start gap-4 border-l-2 border-rule-strong pl-6">
           <div className="-my-1.5 flex h-11 items-center justify-end">
             <DoneLink onClick={onClose}>{t('done')}</DoneLink>
@@ -827,12 +825,25 @@ const chipClass =
 export const oneTapClass =
   'inline-flex h-11 shrink-0 items-center gap-1 rounded-sm border border-ink/25 px-3 text-[14px] whitespace-nowrap transition-colors hover:bg-plate lg:h-9'
 const chipOn = 'border-ink bg-ink text-ground hover:bg-ink'
-const chipRowClass = (keypad?: boolean) =>
-  cn(
-    'flex gap-2',
-    // The fade at the edge says the row scrolls.
-    keypad ? '-mx-1 overflow-x-auto px-1 pr-10 pb-1 [mask-image:linear-gradient(to_right,black_82%,transparent)]' : 'flex-wrap',
+
+/** A labelled row of one-tap chips; on the phone it scrolls sideways instead of wrapping. */
+function OneTapRow({ label, scroll, children, ...rest }: { label: string; scroll?: boolean; children: ReactNode } & HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div className="grid gap-1.5">
+      <span className="caps text-[12px] text-ink-2">{label}</span>
+      <div
+        {...rest}
+        className={cn(
+          'flex gap-2',
+          // The fade at the edge says the row scrolls.
+          scroll ? '-mx-1 overflow-x-auto px-1 pr-10 pb-1 [mask-image:linear-gradient(to_right,black_82%,transparent)]' : 'flex-wrap',
+        )}
+      >
+        {children}
+      </div>
+    </div>
   )
+}
 
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
   return (

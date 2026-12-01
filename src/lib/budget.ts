@@ -3,6 +3,9 @@
 
 export type ISODate = string
 
+/** Which way an entry moves money: spent, or come in. */
+export type EntryKind = 'expense' | 'income'
+
 export type Cycle = {
   start: ISODate
   end: ISODate
