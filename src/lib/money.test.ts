@@ -83,8 +83,38 @@ test('parsing ignores a leading or trailing symbol of any currency', () => {
   assert.equal(parseAmount('฿120+฿45', 'THB'), 16_500)
 })
 
+test('a typed sum is worked out like a calculator: × and ÷ before + and −', () => {
+  assert.equal(parseAmount('120+45', 'THB'), 16_500)
+  assert.equal(parseAmount('450−50', 'THB'), 40_000)
+  assert.equal(parseAmount('35×4', 'THB'), 14_000)
+  assert.equal(parseAmount('900÷3', 'THB'), 30_000)
+  assert.equal(parseAmount('100+20×3', 'THB'), 16_000)
+  assert.equal(parseAmount('100−90÷3', 'THB'), 7_000)
+  // What a keyboard types works too.
+  assert.equal(parseAmount('12-3', 'THB'), 900)
+  assert.equal(parseAmount('12*3', 'THB'), 3_600)
+  assert.equal(parseAmount('12/3', 'THB'), 400)
+})
+
+test('a sum still being typed counts up to its last number', () => {
+  assert.equal(parseAmount('120+', 'THB'), 12_000)
+  assert.equal(parseAmount('120×', 'THB'), 12_000)
+})
+
+test('a sum that divides by zero or ends at zero or below is no amount', () => {
+  for (const bad of ['10÷0', '50−80', '50−50', '0×5', '−5', '×5', '12++3']) {
+    assert.equal(parseAmount(bad, 'THB'), null, bad)
+  }
+})
+
+test('a sum is rounded once, to what the currency shows', () => {
+  assert.equal(parseAmount('100÷3', 'THB'), 3_333)
+  assert.equal(parseAmount('100÷3', 'JPY'), 3_300)
+  assert.equal(parseAmount('0.1+0.2', 'USD'), 30)
+})
+
 test('parsing rejects junk', () => {
-  for (const junk of ['', '0', 'abc', '$', '12-3', '12+', '1.234', '12..5', '1e3', '12abc3', '12abc', '12 xyz', 'abc12', 'xyz$12']) {
+  for (const junk of ['', '0', 'abc', '$','1.234', '12..5', '1e3', '12abc3', '12abc', '12 xyz', 'abc12', 'xyz$12']) {
     assert.equal(parseAmount(junk, 'THB'), null, junk)
   }
 })
@@ -165,6 +195,22 @@ test('sums keep + and cap each term', () => {
   assert.equal(typedAmount('120+45.678', true), '120+45.67')
   assert.equal(typedAmount('99999999+1', true), '9999999+1')
   assert.equal(typedAmount('120+45'), '12045')
+})
+
+test('sums keep − × ÷ too, typed from a keyboard as - * / x', () => {
+  assert.equal(typedAmount('450-50', true), '450−50')
+  assert.equal(typedAmount('35*4', true), '35×4')
+  assert.equal(typedAmount('35x4', true), '35×4')
+  assert.equal(typedAmount('35X4', true), '35×4')
+  assert.equal(typedAmount('900/3', true), '900÷3')
+  assert.equal(typedAmount('100−20×3÷2', true), '100−20×3÷2')
+  assert.equal(typedAmount('12345678×99999999', true), '1234567×9999999')
+  assert.equal(typedAmount('35x4'), '354')
+})
+
+test('an operator typed after another takes its place, and none can come first', () => {
+  assert.equal(typedAmount('35*4-x', true), '35×4×')
+  assert.equal(typedAmount('+-5', true), '5')
 })
 
 test('nothing above what Pao can store parses', () => {

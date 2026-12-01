@@ -64,32 +64,54 @@ function isLetterSymbol(s: string) {
 /** The largest amount Pao stores, in hundredths (20,000,000): the database column is a 32-bit integer. */
 export const maxAmount = 2_000_000_000
 
+const keyboardOps: Record<string, string> = { '-': '−', '*': '×', '/': '÷' }
+
 /**
  * What an amount field keeps of what is typed: digits and one decimal point, at most 7 digits before it and 2 after,
- * so a typed amount stays under maxAmount. `sums` keeps + for "120+45", each term capped the same way.
+ * so a typed amount stays under maxAmount. `sums` keeps + − × ÷ for "120+45" (a keyboard's - * / x become − × ÷),
+ * each number capped the same way.
  */
 export function typedAmount(input: string, sums = false) {
-  return input
-    .replace(sums ? /[^\d.+]/g : /[^\d.]/g, '')
-    .split('+')
+  const kept = sums
+    ? input
+        .replace(/[-*/xX]/g, (c) => keyboardOps[c] ?? '×')
+        .replace(/[^\d.+−×÷]/g, '')
+        // An operator typed after another replaces it; one with no number before it goes.
+        .replace(/[+−×÷]+(?=[+−×÷])/g, '')
+        .replace(/^[+−×÷]/, '')
+    : input.replace(/[^\d.]/g, '')
+  return kept
+    .split(/([+−×÷])/)
     .map((term) => {
+      if (/^[+−×÷]$/.test(term)) return term
       const [whole, ...rest] = term.split('.')
       return rest.length ? `${whole.slice(0, 7)}.${rest.join('').slice(0, 2)}` : whole.slice(0, 7)
     })
-    .join('+')
+    .join('')
 }
 
-/** Parse a typed amount in `currency`, allowing simple sums like "120+45+30". Returns hundredths, or null if invalid. */
+/**
+ * Parse a typed amount in `currency`, allowing sums like "120+45" or "900÷3" (× and ÷ before + and −).
+ * A trailing operator is ignored, so a sum still being typed counts. Returns hundredths, or null if invalid.
+ */
 export function parseAmount(input: string, currency: string): number | null {
   // Symbols ($, ฿) may go anywhere; letters only as a currency code or code-style symbol at either end.
   const clean = input
     .replace(/[,\s]/g, '')
     .replace(/^\p{L}+\p{Sc}?|\p{L}+\p{Sc}?$/gu, (s) => (isLetterSymbol(s) ? '' : s))
     .replace(/\p{Sc}/gu, '')
-  if (!/^\d+(\.\d{1,2})?(\+\d+(\.\d{1,2})?)*$/.test(clean)) return null
-  // Rounded to what the currency shows (¥12.5 is ¥13), so the stored amount is the shown one.
+    .replace(/[-*/]/g, (c) => keyboardOps[c])
+    .replace(/[+−×÷]$/, '')
+  if (!/^\d+(\.\d{1,2})?([+−×÷]\d+(\.\d{1,2})?)*$/.test(clean)) return null
+  // Each +/− term is a product, worked out before the terms are added.
+  const value = clean.split(/(?=[+−])/).reduce((total, term) => {
+    const [first, ...factors] = term.replace(/^[+−]/, '').split(/(?=[×÷])/)
+    const product = factors.reduce((p, f) => (f[0] === '×' ? p * Number(f.slice(1)) : p / Number(f.slice(1))), Number(first))
+    return term[0] === '−' ? total - product : total + product
+  }, 0)
+  // Rounded once, to what the currency shows (¥12.5 is ¥13), so the stored amount is the shown one. ÷0 gives Infinity or NaN, which fail below.
   const step = 10 ** (2 - shownDigits(currency))
-  const hundredths = Math.round(clean.split('+').reduce((sum, p) => sum + Math.round(Number(p) * 100), 0) / step) * step
+  const hundredths = Math.round((value * 100) / step) * step
   return hundredths > 0 && hundredths <= maxAmount ? hundredths : null
 }
 
