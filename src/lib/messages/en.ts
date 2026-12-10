@@ -160,7 +160,6 @@ export const en = {
   saved: 'Saved {amount} to {category}',
   savedIncome: 'Saved {amount} income',
   undo: 'Undo',
-  undone: 'Removed',
   cancel: 'Cancel',
   overAfter: '{amount} over {category} after this',
   leftAfter: '{amount} left in {category} after this',
@@ -532,6 +531,12 @@ export const en = {
   leftForToday: 'left for {category} today',
   overForToday: 'over for {category} today',
   lastCycleRecap: "Last cycle's recap",
+  rangeLabel: 'Range',
+  timesLoggedOne: 'Once',
+  daysOverOne: '1 day over',
+  overOnDaysOne: '{category} went over on 1 day.',
+  view: 'View',
+  toPayThisCycle: 'To pay this cycle',
 } as const
 
 export type MessageKey = keyof typeof en

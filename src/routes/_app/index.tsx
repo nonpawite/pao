@@ -215,7 +215,7 @@ function CycleBoard({ data, className }: { data: TodayData; className?: string }
   )
 }
 
-// Under 380px the status keeps only its dot (the word goes to screen readers), so the name keeps room to read.
+// Under 380px the status keeps only its mark (the word goes to screen readers), so the name keeps room to read.
 // The amount column grows past its width for a wide sign (CHF 12,345.50) and takes the room from the name.
 const limitCols = 'grid grid-cols-[minmax(0,1fr)_minmax(84px,auto)_12px] items-center gap-x-3 min-[380px]:grid-cols-[minmax(0,1fr)_minmax(88px,auto)_84px]'
 

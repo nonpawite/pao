@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 
-import { addDays, cycleFor, dayStrip } from '#/lib/budget'
+import { addDays, cycleFor, dayStrip, rangeFacts } from '#/lib/budget'
 import type { Cycle } from '#/lib/budget'
 import { activePocket, pocketCategories, pocketEntries, requireUser, todayISO } from './session'
 import type { PocketEntry } from './session'
@@ -47,9 +47,11 @@ async function load(n: number) {
 export const getReview = createServerFn({ method: 'GET' })
   .validator(z.object({ range: z.enum(['cycle', 'last3', 'year']) }))
   .handler(async ({ data }) => {
-    const { p, cycles, cats, rows, per } = await load(13)
+    const { p, today, cycles, cats, rows, per } = await load(13)
     const idx = data.range === 'cycle' ? [0] : data.range === 'last3' ? [1, 2, 3] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     const sum = (ids: number[], f: (i: number) => number) => ids.reduce((s, i) => s + f(i), 0)
+    // Cycles before the first entry are no data, not zero: averages count only cycles that have entries.
+    const withData = idx.filter((i) => per[i].count)
     const spent = sum(idx, (i) => per[i].spent)
     const earned = sum(idx, (i) => per[i].earned)
 
@@ -72,7 +74,7 @@ export const getReview = createServerFn({ method: 'GET' })
     const categories = cats
       .map((c) => {
         // Averages over several cycles round to whole units.
-        const value = Math.round(sum(idx, (i) => per[i].byCategory.get(c.id) ?? 0) / idx.length / 100) * 100
+        const value = Math.round(sum(idx, (i) => per[i].byCategory.get(c.id) ?? 0) / Math.max(1, withData.length) / 100) * 100
         const average = avgCycles.length
           ? Math.round(sum(avgCycles, (i) => per[i].byCategory.get(c.id) ?? 0) / avgCycles.length / 100) * 100
           : null
@@ -89,12 +91,17 @@ export const getReview = createServerFn({ method: 'GET' })
 
     const first = cycles[idx[idx.length - 1]]
     const last = cycles[idx[0]]
-    const catIds = new Set(cats.map((c) => c.id))
-    const entries = rows
-      .filter((r) => r.kind === 'expense' && r.categoryId && catIds.has(r.categoryId) && r.occurredOn >= first.start && r.occurredOn <= last.end)
-      .reverse()
-      .slice(0, 400)
-      .map((r) => ({ id: r.id, categoryId: r.categoryId!, amount: r.amount, note: r.note, occurredOn: r.occurredOn, userName: r.userName }))
+    // Days count from the oldest cycle with entries to today or the range's end.
+    const since = withData.length ? cycles[withData[withData.length - 1]].start : first.start
+    const until = data.range === 'cycle' ? today : last.end
+    const catName = new Map(cats.map((c) => [c.id, c.name]))
+    const facts = rangeFacts(
+      rows
+        .filter((r) => r.kind === 'expense' && r.categoryId && catName.has(r.categoryId) && r.occurredOn >= first.start && r.occurredOn <= last.end)
+        .map((r) => ({ amount: r.amount, occurredOn: r.occurredOn, label: r.note || catName.get(r.categoryId!)! })),
+      since,
+      until,
+    )
 
     // Running total per day for this cycle so far and the whole last cycle, against this cycle's plan.
     let burn: { current: number[]; previous: number[] | null; plan: number | null } | null = null
@@ -127,7 +134,7 @@ export const getReview = createServerFn({ method: 'GET' })
       compare,
       history: [5, 4, 3, 2, 1, 0].map((i) => ({ start: cycles[i].start, spent: per[i].spent, current: i === 0, hasData: per[i].count > 0 })),
       categories,
-      entries,
+      facts: facts && { ...facts, avgPerDay: Math.round(spent / facts.days / 100) * 100 },
     }
   })
 

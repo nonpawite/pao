@@ -70,6 +70,28 @@ function usePayBill() {
   return { run, busy }
 }
 
+/** Mark paid on an owed bill's row. */
+export function PayButton({ bill }: { bill: Bill }) {
+  const { t } = useT()
+  const paying = usePayBill()
+  return (
+    <button
+      type="button"
+      disabled={paying.busy}
+      onClick={() => void paying.run(bill)}
+      // Several sit in one list, so each names its bill.
+      aria-label={`${t('markPaid')} ${bill.name}`}
+      className={cn(
+        'caps relative h-11 rounded-sm px-3 text-[12px] whitespace-nowrap transition-colors lg:h-8',
+        // Paying what is late or due today is the action that matters now.
+        bill.state === 'soon' ? 'border border-rule-strong text-on-board-2 hover:text-on-board' : 'border border-ink bg-ink text-ground',
+      )}
+    >
+      {t('markPaid')}
+    </button>
+  )
+}
+
 /**
  * Bills as board rows, most urgent first: status, and Paid while owed. Tapping a bill offers Skip and Edit;
  * `onEdit` edits in place, otherwise Edit goes to the Bills page.
@@ -87,7 +109,7 @@ export function BillRows({ bills, today, onEdit }: { bills: Bill[]; today: strin
       <div className="grid">
         {bills.map((b) => (
           <div key={b.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-t border-board-line py-2.5">
-            <button type="button" onClick={() => setPicked(b)} className="grid min-w-0 text-left">
+            <button type="button" onClick={() => setPicked(b)} className="grid min-h-11 min-w-0 content-center text-left lg:min-h-0">
               <span className="truncate text-[15px] font-medium">{b.name}</span>
               <span className="truncate text-[12px] text-on-board-2">
                 {[day(b.due!), pocket.categories.find((c) => c.id === b.categoryId)?.name].filter(Boolean).join(' · ')}
@@ -95,18 +117,7 @@ export function BillRows({ bills, today, onEdit }: { bills: Bill[]; today: strin
             </button>
             <BillStatus state={b.state!} due={b.due!} today={today} />
             {isOwed(b.state) ? (
-              <button
-                type="button"
-                disabled={paying.busy}
-                onClick={() => void paying.run(b)}
-                className={cn(
-                  'caps h-11 rounded-sm px-3 text-[12px] transition-colors lg:h-8',
-                  // Paying what is late or due today is the action that matters now.
-                  b.state === 'soon' ? 'border border-rule-strong text-on-board-2 hover:text-on-board' : 'bg-ink text-ground',
-                )}
-              >
-                {t('markPaid')}
-              </button>
+              <PayButton bill={b} />
             ) : (
               <span className="w-[52px] text-right font-board text-[15px] font-semibold text-on-board-2">{money(b.paidAmount ?? b.amount ?? 0)}</span>
             )}
@@ -197,7 +208,7 @@ export function BillStatus({ state, due, today }: { state: BillState; due: strin
     <span
       className={cn(
         'caps inline-flex items-center gap-1.5 text-[11px] whitespace-nowrap',
-        state === 'late' ? 'text-over-text' : state === 'today' ? 'text-ahead-text' : 'text-on-board-2',
+        state === 'late' ? 'text-over-text' : state === 'today' ? 'text-ink' : 'text-on-board-2',
       )}
     >
       <i aria-hidden className="size-[7px] bg-current" />

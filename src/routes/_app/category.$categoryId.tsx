@@ -142,7 +142,7 @@ function DayView({ c }: { c: CategoryDetail }) {
         }
       />
 
-      <Group title={t('thisCycle')} aside={<span className={cn(d.overDays > 0 && 'text-over-text')}>{t('daysOver', { n: d.overDays })}</span>}>
+      <Group title={t('thisCycle')} aside={<span className={cn(d.overDays > 0 && 'text-over-text')}>{d.overDays === 1 ? t('daysOverOne') : t('daysOver', { n: d.overDays })}</span>}>
         <Row className="grid gap-5 pt-4">
           <div className="grid grid-cols-7 gap-1 text-center">
             {heads.map((w, i) => (
@@ -158,16 +158,19 @@ function DayView({ c }: { c: CategoryDetail }) {
               <span
                 key={s.date}
                 title={day(s.date, true)}
+                aria-current={s.state === 'today' ? 'date' : undefined}
                 className={cn(
                   'grid aspect-square place-items-center rounded-sm font-board text-[13px] font-semibold',
-                  s.state === 'under' && 'bg-ok/10 text-ok-text',
-                  s.state === 'over' && 'bg-over/10 text-over-text',
+                  s.state === 'under' && 'bg-ok/15 text-ok-text',
+                  s.state === 'over' && 'bg-over/15 text-over-text',
                   s.state === 'today' && 'ring-2 ring-sign ring-inset',
                   s.state === 'future' && 'bg-plate text-ink-2',
                 )}
               >
                 {Number(s.date.slice(8))}
-                {(s.state === 'under' || s.state === 'over') && <span className="sr-only"> {s.state === 'over' ? t('over') : t('dayUnder')}</span>}
+                {s.state !== 'future' && (
+                  <span className="sr-only"> {s.state === 'over' ? t('over') : s.state === 'under' ? t('dayUnder') : t('today')}</span>
+                )}
               </span>
             ))}
           </div>

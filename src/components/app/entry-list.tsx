@@ -146,7 +146,8 @@ export function EntryRows({
                 try {
                   const was = await deleteEntry({ data: { id: removing.id } })
                   void router.invalidate()
-                  toast.success(t('undone'), {
+                  const name = `${removing.note || removing.categoryName || t('income')} ${money(removing.amount, { currency: removing.currency })}`
+                  toast.success(t('removedName', { name }), {
                     duration: 10000,
                     action: {
                       label: t('undo'),

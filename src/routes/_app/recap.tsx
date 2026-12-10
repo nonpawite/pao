@@ -23,6 +23,8 @@ function Recap() {
   const { money } = useMoney()
   const color = useCategoryColor()
   const [i, setI] = useState(0)
+  // The card speaks up only once the member steps, so opening the recap stays quiet.
+  const [stepped, setStepped] = useState(false)
   useDocumentTitle(t('recap'))
   // Set once the cards are built below; the arrow keys stop at either end.
   const total = useRef(1)
@@ -30,6 +32,7 @@ function Recap() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'ArrowRight') setI((n) => Math.min(n + 1, total.current - 1))
       if (e.key === 'ArrowLeft') setI((n) => Math.max(0, n - 1))
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') setStepped(true)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -103,7 +106,11 @@ function Recap() {
       body: (
         <>
           <Statement>
-            {d.overDays > 0 ? t('overOnDays', { category: d.name, n: d.overDays }) : t('neverOver', { category: d.name })}
+            {d.overDays === 1
+              ? t('overOnDaysOne', { category: d.name })
+              : d.overDays > 0
+                ? t('overOnDays', { category: d.name, n: d.overDays })
+                : t('neverOver', { category: d.name })}
           </Statement>
           <DayStrip days={d.strip} onBoard />
         </>
@@ -141,8 +148,15 @@ function Recap() {
   const at = Math.min(i, cards.length - 1)
   const card = cards[at]
   const last = at >= cards.length - 1
-  const next = () => setI(Math.min(at + 1, cards.length - 1))
-  const back = () => setI(Math.max(0, at - 1))
+  const next = () => {
+    setStepped(true)
+    setI(Math.min(at + 1, cards.length - 1))
+  }
+  const back = () => {
+    setStepped(true)
+    setI(Math.max(0, at - 1))
+  }
+  const position = t('overDaysValue', { n: at + 1, total: cards.length })
 
   return (
     <main className="mx-auto grid w-full max-w-[520px] px-4 pt-[max(12px,env(safe-area-inset-top))] pb-4 lg:pt-8">
@@ -165,9 +179,12 @@ function Recap() {
           </div>
         </div>
 
-        {/* Content sits at the foot of the card, like the front of a pass. */}
-        <div key={card.key} className="flex flex-1 flex-col justify-end gap-4 animate-in fade-in slide-in-from-right-4 duration-300">
-          {card.body}
+        {/* The live region stays mounted while the card inside it changes, so each new card is read out, with its place. */}
+        <div aria-live={stepped ? 'polite' : 'off'} className="flex flex-1 flex-col">
+          <div key={card.key} className="flex flex-col gap-4 animate-in fade-in slide-in-from-right-4 duration-300">
+            <span className="sr-only">{position}</span>
+            {card.body}
+          </div>
         </div>
 
         {/* The way on, said out loud: Back, where you are, Next. */}
@@ -179,9 +196,7 @@ function Recap() {
               {t('back')}
             </Button>
           </span>
-          <span className="font-board text-[13px] text-on-board-2" aria-live="polite">
-            {t('overDaysValue', { n: at + 1, total: cards.length })}
-          </span>
+          <span className="font-board text-[13px] text-on-board-2">{position}</span>
           <span className="justify-self-end">
             <Button onClick={next} aria-disabled={last} className={endButton}>
               {t('next')}

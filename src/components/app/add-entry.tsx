@@ -88,7 +88,7 @@ export function AddEntryProvider({ children }: { children: ReactNode }) {
           showCloseButton={false}
           // Focus lands on the amount, set here rather than with autoFocus so the dialog first records what opened it.
           onOpenAutoFocus={focusAmount}
-          className="top-[max(2rem,6vh)] max-h-[calc(100dvh-4rem)] translate-y-0 overflow-y-auto sm:max-w-[880px]"
+          className="top-[max(2rem,6vh)] max-h-[calc(100dvh-4rem)] translate-y-0 overflow-y-auto forced-colors:border sm:max-w-[880px]"
         >
           <DialogTitle className="sr-only">{t('newExpense')}</DialogTitle>
           <DialogDescription className="sr-only">{t('amountHint')}</DialogDescription>
@@ -293,6 +293,12 @@ export function AddEntryForm({
       ? t(effect.left < 0 ? 'overAfterOn' : 'leftAfterOn', { amount: money(Math.abs(effect.left)), category: effect.name, day: day(effect.day, true) })
       : t(effect.left < 0 ? 'overAfter' : 'leftAfter', { amount: money(Math.abs(effect.left)), category: effect.name })) +
       (effect.state === 'ahead' ? ` · ${t('statusAhead')}` : '')
+  // Screen readers hear the effect once typing settles, not once per digit.
+  const [heard, setHeard] = useState('')
+  useEffect(() => {
+    const id = setTimeout(() => setHeard(effectText || ''), 600)
+    return () => clearTimeout(id)
+  }, [effectText])
 
   const defaultAccount = pocket.kind === 'personal' || kind === 'expense' ? accountId : null
 
@@ -375,6 +381,7 @@ export function AddEntryForm({
 
   async function remove(r: DayEntry) {
     setOpened(null)
+    setSaid('')
     if (editing?.id === r.id) cancelEdit()
     let was: Awaited<ReturnType<typeof deleteEntry>>
     try {
@@ -385,7 +392,8 @@ export function AddEntryForm({
     }
     setVersion((v) => v + 1)
     void router.invalidate()
-    toast.success(t('undone'), {
+    const name = `${r.note || (r.kind === 'income' ? t('income') : catName(r.categoryId))} ${money(r.amount)}`
+    toast.success(t('removedName', { name }), {
       duration: 10000,
       action: {
         label: t('undo'),
@@ -597,7 +605,7 @@ export function AddEntryForm({
       <div className={cn('grid content-start gap-4', !phone && 'pr-6')}>
         <div className="flex items-center justify-between gap-3" {...keepFocus}>
           <Segmented
-            label={t('newExpense')}
+            label={t('kindLabel')}
             value={kind}
             onChange={(v) => setKind(v)}
             options={[
@@ -634,7 +642,8 @@ export function AddEntryForm({
               maxLength={200}
               aria-label={t('note')}
               // Focus shows as an ink line under the text, as if writing on the line, not a box around the board.
-              className="-my-1.5 w-full min-w-0 border-b-2 border-transparent bg-transparent py-1.5 text-[16px] text-on-board outline-none placeholder:text-on-board-2 focus:border-ink"
+              // Forced colours would paint the transparent rule as a line, so it keeps its own colours there.
+              className="-my-1.5 min-h-11 w-full min-w-0 border-b-2 border-transparent bg-transparent py-1.5 text-[16px] text-on-board outline-none forced-color-adjust-none placeholder:text-on-board-2 focus:border-ink lg:min-h-0 forced-colors:text-[CanvasText] forced-colors:placeholder:text-[GrayText] forced-colors:focus:border-[Highlight]"
             />
           </div>
           {/* The real field is invisible over the tiles, so an ink line under them shows it has focus, like the note's. */}
@@ -643,7 +652,7 @@ export function AddEntryForm({
             {/* A long sum shrinks to leave the note its 7rem; a tile is at most about 0.9em, the sign one more. */}
             <span aria-hidden className="relative py-2" style={{ fontSize: `min(${phone ? 34 : 32}px, (100cqi - 8rem) / ${((amountText.length || 1) + 1) * 0.9})` }}>
               <Flap text={`${symbol}${amountText || '0'}`} dim={!amountText} />
-              <span className="absolute inset-x-0 bottom-0 hidden h-0.5 rounded-full bg-ink group-has-[input:focus]:block" />
+              <span className="absolute inset-x-0 bottom-0 hidden h-0.5 rounded-full bg-ink forced-color-adjust-none group-has-[input:focus]:block forced-colors:bg-[Highlight]" />
             </span>
             {/* The real field lies over the tiles: typing goes to it, the tiles show it. */}
             <input
@@ -687,13 +696,14 @@ export function AddEntryForm({
             <i aria-hidden className={cn('size-2 shrink-0', effect.state === 'over' ? 'bg-over' : effect.state === 'ahead' ? 'bg-ahead' : 'bg-ok')} />
             {effectText}
           </p>
+        ) : said ? (
+          <p aria-hidden className="caps flex items-center gap-2 rounded-sm bg-plate px-3 py-2.5 text-[13px] text-ink-2">
+            <Check weight="bold" className="size-3.5 shrink-0 text-ok-text" />
+            {said}
+          </p>
         ) : (
-          said && (
-            <p aria-hidden className="caps flex items-center gap-2 rounded-sm bg-plate px-3 py-2.5 text-[13px] text-ink-2">
-              <Check weight="bold" className="size-3.5 shrink-0 text-ok-text" />
-              {said}
-            </p>
-          )
+          // Its room is kept once an amount is typed, so picking a category does not push the grid under the thumb.
+          kind === 'expense' && !!amount && <p aria-hidden className="caps invisible px-3 py-2.5 text-[13px]">&nbsp;</p>
         )}
 
         {kind === 'expense' &&
@@ -860,7 +870,7 @@ export function AddEntryForm({
           {said}
         </p>
         <p className="sr-only" aria-live="polite">
-          {effectText}
+          {heard}
         </p>
       </div>
 
@@ -933,7 +943,7 @@ function LineAction({ danger, onClick, children }: { danger?: boolean; onClick: 
       type="button"
       onClick={onClick}
       className={cn(
-        'caps h-9 flex-1 rounded-sm border border-ink/25 bg-ground text-[12px] transition-colors hover:border-ink',
+        'caps h-11 flex-1 rounded-sm border border-ink/25 bg-ground text-[12px] transition-colors hover:border-ink lg:h-9',
         danger && 'border-over/50 text-over-text hover:border-over',
       )}
     >

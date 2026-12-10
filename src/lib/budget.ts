@@ -113,3 +113,28 @@ export function sortByState<T extends { state: LimitState; spent: number; limit:
   const used = (r: T) => (r.limit > 0 ? r.spent / r.limit : 0)
   return [...rows].sort((a, b) => rank[a.state] - rank[b.state] || used(b) - used(a) || b.spent - a.spent)
 }
+
+/** Facts read off a range's expenses, `from` to `to` inclusive: average per weekday (Monday first), the biggest day, the most-logged label. */
+export function rangeFacts(rows: Array<{ amount: number; occurredOn: ISODate; label: string }>, from: ISODate, to: ISODate) {
+  if (!rows.length) return null
+  const days = diffDays(from, to) + 1
+  const byDate = new Map<ISODate, number>()
+  const counts = new Map<string, number>()
+  const weekdayTotal = Array(7).fill(0) as number[]
+  for (const r of rows) {
+    byDate.set(r.occurredOn, (byDate.get(r.occurredOn) ?? 0) + r.amount)
+    if (r.label) counts.set(r.label, (counts.get(r.label) ?? 0) + 1)
+    weekdayTotal[(weekday(r.occurredOn) + 6) % 7] += r.amount
+  }
+  // How many of each weekday the range has, so each bar is an average, not a total.
+  const weekdayDays = Array(7).fill(0) as number[]
+  for (let d = 0; d < days; d++) weekdayDays[(weekday(addDays(from, d)) + 6) % 7]++
+  const [bigDate, bigAmount] = [...byDate].sort((a, b) => b[1] - a[1])[0]
+  const most = [...counts].sort((a, b) => b[1] - a[1])[0]
+  return {
+    days,
+    weekday: weekdayTotal.map((v, i) => (weekdayDays[i] ? Math.round(v / weekdayDays[i] / 100) * 100 : 0)),
+    biggest: { date: bigDate, amount: bigAmount },
+    most: most ? { name: most[0], count: most[1] } : null,
+  }
+}

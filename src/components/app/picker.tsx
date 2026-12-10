@@ -295,8 +295,8 @@ export function DatePicker({
                   onClick={() => pick(d)}
                   className={cn(
                     'relative grid size-11 place-items-center rounded-sm font-board text-[15px] transition-colors enabled:hover:bg-flap disabled:opacity-35 lg:size-9',
-                    // Days from the months either side fill the weeks, quieter than this month's.
-                    d.slice(0, 7) === month ? 'font-semibold' : 'text-on-board-2',
+                    // Days from the months either side fill the weeks, quieter than this month's; today steps up in ink, not only the accent line.
+                    d === shell.today ? 'font-semibold text-on-board' : d.slice(0, 7) === month ? 'font-medium' : 'text-on-board-2',
                     on && 'bg-ink text-ground enabled:hover:bg-ink',
                   )}
                 >

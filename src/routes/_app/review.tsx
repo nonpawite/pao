@@ -6,7 +6,6 @@ import { CycleBars, DailyBars, RunningTotal, WeekdayBars, WhereItWent, useCatego
 import { useActivePocket, useMoney, useT } from '#/components/app/context'
 import { PocketChip, PocketTabs } from '#/components/app/frame'
 import { Board, BoardLine, CategoryGlyph, Figure, PageTitle, Segmented, Tile, boardGrid, pageMain } from '#/components/app/kit'
-import { addDays, weekday } from '#/lib/budget'
 import { cn } from '#/lib/utils'
 import { getReview } from '#/server/review'
 import type { ReviewData } from '#/server/review'
@@ -24,25 +23,45 @@ export const Route = createFileRoute('/_app/review')({
 
 function Review() {
   const data = Route.useLoaderData()
-  const { t, range } = useT()
+  const navigate = useNavigate({ from: '/review' })
+  const { t, range, day, names } = useT()
   const { money } = useMoney()
-  const facts = useFacts(data)
+  const facts = data.facts
   const partial = data.range === 'cycle'
+  // A year range starts and ends on the same date, so it needs its years.
+  const year = (d: string) => `${day(d)} ${Number(d.slice(0, 4)) + names.yearOffset}`
+  const span = data.from.slice(0, 4) === data.to.slice(0, 4) ? range(data.from, data.to) : `${year(data.from)} – ${year(data.to)}`
 
   return (
     <main className={pageMain}>
-      <PageTitle
-        title={t('review')}
-        sub={`${range(data.from, data.to)}${partial ? ` · ${t('dayOf', { n: data.cycle.dayIndex, total: data.cycle.length })}` : ''}`}
-        aside={
-          // Today offers the recap only in a cycle's first days; it stays here while last cycle has entries, as /recap needs.
-          data.history.at(-2)?.hasData && (
-            <Link to="/recap" className="caps -my-3 grid h-11 shrink-0 place-items-center text-[13px] text-ink underline decoration-2 underline-offset-4">
-              {t('lastCycleRecap')}
-            </Link>
-          )
-        }
-      />
+      {/* The range scopes the whole page, so it sits in the title row; on a phone it wraps under the title. */}
+      <div className="contents [&>header]:flex-wrap [&>header]:gap-y-3">
+        <PageTitle
+          title={t('review')}
+          sub={`${span}${partial ? ` · ${t('dayOf', { n: data.cycle.dayIndex, total: data.cycle.length })}` : ''}`}
+          aside={
+            <>
+              <Segmented
+                label={t('rangeLabel')}
+                value={data.range}
+                onChange={(r) => navigate({ search: { range: r }, replace: true, resetScroll: false })}
+                options={[
+                  { value: 'cycle', label: t('rangeCycle') },
+                  { value: 'last3', label: t('rangeLast3') },
+                  { value: 'year', label: t('rangeYear') },
+                ]}
+                className="order-last basis-full lg:order-none lg:ml-auto lg:shrink-0 lg:basis-auto lg:*:flex-auto"
+              />
+              {/* Today offers the recap only in a cycle's first days; it stays here while last cycle has entries, as /recap needs. */}
+              {data.history.at(-2)?.hasData && (
+                <Link to="/recap" className="caps -my-3 grid h-11 shrink-0 place-items-center text-[13px] text-ink underline decoration-2 underline-offset-4">
+                  {t('lastCycleRecap')}
+                </Link>
+              )}
+            </>
+          }
+        />
+      </div>
       <PocketTabs className="lg:hidden" />
 
       <div className={boardGrid}>
@@ -59,8 +78,15 @@ function Review() {
           // One panel split three ways, not three cards under the big figure.
           <div className="board grid grid-cols-[repeat(3,1fr)] divide-x divide-board-line rounded-lg lg:col-span-6">
             <Fact label={t('avgADay')} value={money(facts.avgPerDay)} />
-            {facts.biggest && <Fact label={t('biggestDay')} value={money(facts.biggest.amount)} sub={facts.biggest.date} />}
-            {facts.most && <Fact label={t('mostLogged')} value={facts.most.name} sub={t('timesLogged', { n: facts.most.count })} text />}
+            <Fact label={t('biggestDay')} value={money(facts.biggest.amount)} sub={day(facts.biggest.date, true)} />
+            {facts.most && (
+              <Fact
+                label={t('mostLogged')}
+                value={facts.most.name}
+                sub={facts.most.count === 1 ? t('timesLoggedOne') : t('timesLogged', { n: facts.most.count })}
+                text
+              />
+            )}
           </div>
         )}
 
@@ -87,8 +113,8 @@ function Review() {
         <ByCategory data={data} className="lg:col-span-4 lg:row-span-2" />
 
         {facts && (
-          <Tile title={t('byWeekday')} aside={t('weekdayAvg', { day: facts.names[facts.topDay] })} className="lg:col-span-2">
-            <WeekdayBars values={facts.weekday} names={facts.names} />
+          <Tile title={t('byWeekday')} aside={t('weekdayAvg', { day: names.weekdays[facts.weekday.indexOf(Math.max(...facts.weekday))] })} className="lg:col-span-2">
+            <WeekdayBars values={facts.weekday} names={names.weekdays} />
           </Tile>
         )}
 
@@ -100,9 +126,8 @@ function Review() {
   )
 }
 
-/** What went out over the chosen range, against last time and against what came in. The range switch lives here. */
+/** What went out over the chosen range, against last time and against what came in. */
 function SpentBoard({ data, className }: { data: ReviewData; className?: string }) {
-  const navigate = useNavigate({ from: '/review' })
   const pocket = useActivePocket()
   const { t } = useT()
   const { money } = useMoney()
@@ -119,65 +144,53 @@ function SpentBoard({ data, className }: { data: ReviewData; className?: string 
   const left = data.earned - data.spent
 
   return (
-    <div className={cn('grid content-start gap-2', className)}>
-      <Segmented
-        label={t('review')}
-        value={data.range}
-        onChange={(r) => navigate({ search: { range: r }, replace: true, resetScroll: false })}
-        options={[
-          { value: 'cycle', label: t('rangeCycle') },
-          { value: 'last3', label: t('rangeLast3') },
-          { value: 'year', label: t('rangeYear') },
-        ]}
+    <Board className={cn('content-start lg:p-5', className)}>
+      <BoardLine
+        left={
+          <span className="flex items-center gap-2">
+            <PocketChip color={pocket.color} />
+            {pocket.name}
+          </span>
+        }
       />
-      <Board className="content-start lg:p-5">
-        <BoardLine
-          left={
-            <span className="flex items-center gap-2">
-              <PocketChip color={pocket.color} />
-              {pocket.name}
-            </span>
-          }
-        />
-        <div className="mt-4 flex flex-wrap items-end gap-x-3 gap-y-2">
-          <Figure text={money(data.spent)} className="text-[32px] lg:text-[40px]" />
-          <span className="pb-1 text-[15px] text-ink-2">{t('spent')}</span>
-        </div>
-        {delta && (
-          // Amber means a limit's pace; spending more than last time is said in ink.
-          <p className={cn('caps mt-3 flex items-center gap-1.5 text-[13px]', less ? 'text-ok-text' : 'text-on-board')}>
-            {less ? (
-              <ArrowDownRight aria-hidden className="size-4 shrink-0" weight="bold" />
-            ) : (
-              <ArrowUpRight aria-hidden className="size-4 shrink-0" weight="bold" />
-            )}
-            {delta}
-          </p>
-        )}
-        {/* Earned as one bar: the white part is spent, the rest is what is left of it. */}
-        {data.kind === 'personal' && data.earned > 0 && (
-          <>
-            <div className="relative mt-5 h-1 bg-board-line">
-              <div
-                className={cn('absolute inset-y-0 left-0', left < 0 ? 'bg-over' : 'bg-ink')}
-                style={{ width: `${Math.min(100, (data.spent / data.earned) * 100)}%` }}
-              />
-            </div>
-            <BoardLine
-              className="mt-2.5"
-              left={t('ofEarnedAmount', { amount: money(data.earned) })}
-              right={
-                <span className={cn(left < 0 ? 'text-over-text' : 'text-on-board')}>
-                  {left < 0
-                    ? t('amountOver', { amount: money(-left) })
-                    : t(partial ? 'notSpentYetAmount' : 'keptAmount', { amount: money(left) })}
-                </span>
-              }
+      <div className="mt-4 flex flex-wrap items-end gap-x-3 gap-y-2">
+        <Figure text={money(data.spent)} className="text-[32px] lg:text-[40px]" />
+        <span className="pb-1 text-[15px] text-ink-2">{t('spent')}</span>
+      </div>
+      {delta && (
+        // Amber means a limit's pace; spending more than last time is said in ink.
+        <p className={cn('caps mt-3 flex items-center gap-1.5 text-[13px]', less ? 'text-ok-text' : 'text-on-board')}>
+          {less ? (
+            <ArrowDownRight aria-hidden className="size-4 shrink-0" weight="bold" />
+          ) : (
+            <ArrowUpRight aria-hidden className="size-4 shrink-0" weight="bold" />
+          )}
+          {delta}
+        </p>
+      )}
+      {/* Earned as one bar: the white part is spent, the rest is what is left of it. */}
+      {data.kind === 'personal' && data.earned > 0 && (
+        <>
+          <div className="relative mt-5 h-1 bg-board-line">
+            <div
+              className={cn('absolute inset-y-0 left-0', left < 0 ? 'bg-over' : 'bg-ink')}
+              style={{ width: `${Math.min(100, (data.spent / data.earned) * 100)}%` }}
             />
-          </>
-        )}
-      </Board>
-    </div>
+          </div>
+          <BoardLine
+            className="mt-2.5"
+            left={t('ofEarnedAmount', { amount: money(data.earned) })}
+            right={
+              <span className={cn(left < 0 ? 'text-over-text' : 'text-on-board')}>
+                {left < 0
+                  ? t('amountOver', { amount: money(-left) })
+                  : t(partial ? 'notSpentYetAmount' : 'keptAmount', { amount: money(left) })}
+              </span>
+            }
+          />
+        </>
+      )}
+    </Board>
   )
 }
 
@@ -203,15 +216,15 @@ function ByCategory({ data, className }: { data: ReviewData; className?: string 
               params={{ categoryId: c.id }}
               className="group -mx-2 grid gap-2.5 border-t border-board-line px-2 py-3 transition-colors hover:bg-flap"
             >
-              <span className="flex items-center justify-between gap-3">
+              <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <span className="flex min-w-0 items-center gap-3">
                   <CategoryGlyph name={c.name} className="size-7" />
                   <span className="text-[16px] font-medium break-words">{c.name}</span>
                 </span>
-                <span className="flex shrink-0 items-center gap-1">
+                <span className="ml-auto flex shrink-0 items-center gap-1">
                   {/* Above average is said in words, not amber: amber means ahead of a limit's pace. */}
                   {above && (
-                    <span className="caps mr-2 flex items-center gap-1 text-[11px]">
+                    <span className="caps mr-2 flex items-center gap-1 text-[12px]">
                       <CaretUp aria-hidden weight="fill" className="size-3" />
                       {t('vsAvg', { amount: money(c.value - avg!) })}
                     </span>
@@ -249,38 +262,3 @@ function Fact({ label, value, sub, text }: { label: string; value: string; sub?:
   )
 }
 
-/** Figures read off the entries: average per day, the biggest day, what gets logged most, spend by weekday. */
-function useFacts(data: ReviewData) {
-  const { day, names: calendar } = useT()
-  if (!data.entries.length) return null
-  const today = addDays(data.cycle.start, data.cycle.dayIndex - 1)
-  const last = data.to < today ? data.to : today
-  const days = Math.round((Date.parse(last) - Date.parse(data.from)) / 86_400_000) + 1
-  const names = new Map(data.categories.map((c) => [c.id, c.name]))
-
-  const byDate = new Map<string, number>()
-  const counts = new Map<string, number>()
-  const weekdayTotal = Array(7).fill(0) as number[]
-  for (const e of data.entries) {
-    byDate.set(e.occurredOn, (byDate.get(e.occurredOn) ?? 0) + e.amount)
-    const what = e.note || names.get(e.categoryId) || ''
-    if (what) counts.set(what, (counts.get(what) ?? 0) + 1)
-    weekdayTotal[(weekday(e.occurredOn) + 6) % 7] += e.amount
-  }
-  // How many of each weekday the range has had so far, so each bar is an average, not a total.
-  const weekdayDays = Array(7).fill(0) as number[]
-  for (let d = 0; d < days; d++) weekdayDays[(weekday(addDays(data.from, d)) + 6) % 7]++
-  // shortcut: entries are capped at 400 server-side, so a long year range averages a sample; fine for a household budget.
-  const weekdayAvg = weekdayTotal.map((v, i) => (weekdayDays[i] ? Math.round(v / weekdayDays[i] / 100) * 100 : 0))
-  const [bigDate, bigAmount] = [...byDate].sort((a, b) => b[1] - a[1])[0]
-  const [mostName, mostCount] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? []
-
-  return {
-    avgPerDay: Math.round(data.spent / Math.max(1, days) / 100) * 100,
-    biggest: { amount: bigAmount, date: day(bigDate, true) },
-    most: mostName ? { name: mostName, count: mostCount } : null,
-    weekday: weekdayAvg,
-    topDay: weekdayAvg.indexOf(Math.max(...weekdayAvg)),
-    names: calendar.weekdays,
-  }
-}

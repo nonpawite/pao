@@ -206,18 +206,24 @@ export function Segmented<T extends string>({
 }
 
 const statusText: Record<LimitState, string> = { over: 'text-over-text', ahead: 'text-ahead-text', ok: 'text-ok-text', none: 'text-ink-2' }
-const statusMark: Record<LimitState, string> = { over: 'bg-over', ahead: 'bg-ahead', ok: 'bg-ok', none: 'bg-ink-3' }
+// Each state has its own shape, so it still reads where the word is hidden (under 380px) or colour is not seen.
+const statusMark: Record<LimitState, string> = {
+  over: 'size-2 rounded-xs bg-over',
+  ahead: 'size-2 rounded-full border-[1.5px] border-ahead',
+  ok: 'size-1.5 rounded-full bg-ok',
+  none: 'size-1.5 rounded-full bg-ink-3',
+}
 // Status words in panels use the text shades, which pass 4.5:1 on white.
 const statusOnBoard: Record<LimitState, string> = { over: 'text-over-text', ahead: 'text-ahead-text', ok: 'text-ok-text', none: 'text-on-board-2' }
 export const stateTextClass = (s: LimitState) => (s === 'ok' || s === 'none' ? 'text-ink' : statusText[s])
 
-/** A status: a round mark and On pace / Ahead / Over. */
+/** A status: a mark (dot, ring or square) and On pace / Ahead / Over. */
 export function Status({ state, onBoard, compact, className }: { state: LimitState; onBoard?: boolean; compact?: boolean; className?: string }) {
   const { t } = useT()
   const label = state === 'over' ? t('statusOver') : state === 'ahead' ? t('statusAhead') : state === 'ok' ? t('statusOk') : t('noLimit')
   return (
     <span className={cn('caps inline-flex items-center gap-1.5 text-[12.5px] whitespace-nowrap', onBoard ? statusOnBoard[state] : statusText[state], className)}>
-      <i aria-hidden className={cn('size-1.5 shrink-0 rounded-full', statusMark[state])} />
+      <i aria-hidden className={cn('shrink-0 forced-color-adjust-none', statusMark[state])} />
       <span className={cn(compact && 'max-[379px]:sr-only')}>{label}</span>
     </span>
   )
@@ -261,7 +267,11 @@ export function LimitBar({
         style={{ width: `${fill}%` }}
       />
       {held > 0 && <div className={cn('set-aside absolute inset-y-0', onBoard ? 'text-on-board-2' : 'text-ink-3')} style={{ left: `${fill}%`, width: `${held}%` }} />}
-      {over && <div className="absolute inset-y-0 right-0 bg-over" style={{ width: `${((total - limit) / scale) * 100}%` }} />}
+      {/* Past the limit, spent money is solid red and money set aside is the same hatch, in red. */}
+      {over && <div className="absolute inset-y-0 bg-over" style={{ left: `${(limit / scale) * 100}%`, width: `${((Math.max(spent, limit) - limit) / scale) * 100}%` }} />}
+      {over && total > Math.max(spent, limit) && (
+        <div className="set-aside absolute inset-y-0 right-0 bg-over/40 text-over" style={{ width: `${((total - Math.max(spent, limit)) / scale) * 100}%` }} />
+      )}
       {pace !== undefined && (
         <span
           className={cn('absolute -inset-y-[3px] w-px', onBoard ? 'bg-ink-3' : 'bg-ink-2')}
@@ -324,8 +334,9 @@ export function PageTitle({ title, sub, aside }: { title: string; sub?: ReactNod
 export function Tile({ title, aside, className, children }: { title: ReactNode; aside?: ReactNode; className?: string; children: ReactNode }) {
   return (
     <Board className={cn('content-start gap-4 lg:p-5', className)}>
-      <div className="caps flex items-center justify-between gap-3 text-[13px] leading-5 text-on-board-2">
-        <h2 className="min-w-0 truncate font-medium text-on-board">{title}</h2>
+      {/* Wraps rather than truncating, so a large text size keeps the title and the aside's figure whole. */}
+      <div className="caps flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[13px] leading-5 text-on-board-2">
+        <h2 className="min-w-0 font-medium break-words text-on-board">{title}</h2>
         {aside && <span className="shrink-0">{aside}</span>}
       </div>
       {children}

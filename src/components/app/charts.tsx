@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import type { KeyboardEvent, PointerEvent, ReactNode } from 'react'
 
@@ -249,11 +249,20 @@ export function RunningTotal({
     setHover(Math.max(0, Math.min(days - 1, d)))
   }
   const tipLeft = hover === null ? 0 : Math.min(Math.max(x(hover) - 80, 0), width - 160)
+  // A finger lifts off the chart, so its readout stays until a tap somewhere else.
+  const hitRef = useRef<SVGRectElement>(null)
+  useEffect(() => {
+    if (hover === null) return
+    const away = (e: Event) => e.target !== hitRef.current && setHover(null)
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [hover !== null])
 
   return (
     <div ref={ref} className="relative">
       {/* max-w-full keeps the drawn width out of the layout: the panel sets the width, the chart follows it. */}
-      <svg width={width} height={H} className="block max-w-full overflow-visible" aria-hidden>
+      {/* Sideways drags read the days; vertical swipes still scroll the page. On the svg: Chromium ignores touch-action on its shapes. */}
+      <svg width={width} height={H} className="block max-w-full touch-pan-y overflow-visible" aria-hidden>
         {ticks.map((v) => (
           <g key={v}>
             <line x1={pad.l} x2={pad.l + w} y1={y(v)} y2={y(v)} stroke="var(--board-line)" strokeWidth={1} />
@@ -296,6 +305,7 @@ export function RunningTotal({
         </text>
         {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={pad.t} y2={pad.t + h} stroke="var(--on-board-2)" strokeWidth={1} />}
         <rect
+          ref={hitRef}
           x={pad.l}
           y={pad.t}
           width={w}
@@ -303,12 +313,13 @@ export function RunningTotal({
           fill="transparent"
           onPointerMove={onMove}
           onPointerDown={onMove}
-          onPointerLeave={() => setHover(null)}
+          onPointerLeave={(e) => e.pointerType !== 'touch' && setHover(null)}
+          onPointerCancel={() => setHover(null)}
         />
       </svg>
       {hover !== null && (
         <div
-          className="pointer-events-none absolute top-0 grid w-40 gap-1 rounded-sm bg-flap px-3 py-2 text-[12px] shadow-[0_8px_20px_-8px_rgb(0_0_0/0.6)]"
+          className="pointer-events-none absolute top-0 grid w-40 gap-1 rounded-sm bg-flap px-3 py-2 text-[12px] shadow-[0_16px_32px_-12px_rgb(0_0_0/0.5)]"
           style={{ left: tipLeft }}
         >
           <span className="caps text-[11px] text-on-board-2">{day(addDays(start, hover))}</span>
@@ -401,7 +412,17 @@ type Bar = { start: string; spent: number; current: boolean; hasData: boolean }
  */
 export function CycleBars({ bars, cycle, className }: { bars: Bar[]; cycle: { dayIndex: number; length: number }; className?: string }) {
   const { t, names } = useT()
-  const { money } = useMoney()
+  const { money, compact } = useMoney()
+  // A figure never truncates: when the widest full one is wider than a column, every column shows the short form.
+  const probe = useRef<HTMLSpanElement>(null)
+  const column = useRef<HTMLDivElement>(null)
+  const [tight, setTight] = useState(false)
+  useLayoutEffect(() => {
+    const ro = new ResizeObserver(() => setTight(!!probe.current && !!column.current && probe.current.offsetWidth > column.current.clientWidth))
+    if (probe.current) ro.observe(probe.current)
+    if (column.current) ro.observe(column.current)
+    return () => ro.disconnect()
+  }, [])
   // A cycle like 25 Sep – 24 Oct is mostly October: label it by its middle.
   const monthOf = (start: string) => names.months[Number(addDays(start, 15).slice(5, 7)) - 1]
   const first = bars.findIndex((b) => b.hasData || b.current)
@@ -411,15 +432,20 @@ export function CycleBars({ bars, cycle, className }: { bars: Bar[]; cycle: { da
   const current = shown.find((b) => b.current)
   const pace = current && projected(current) > current.spent ? Math.round(projected(current) / 100) * 100 : null
   return (
-    <div className="grid gap-3">
+    <div className="relative grid min-w-0 gap-3">
+      <span ref={probe} aria-hidden className="invisible absolute font-board text-[12px] font-semibold whitespace-nowrap">
+        {money(Math.max(0, ...shown.map((b) => b.spent)))}
+      </span>
       <div
-        className={cn('flex items-end gap-2', className)}
+        className={cn('flex min-w-0 items-end gap-2', className)}
         role="img"
         aria-label={`${t('spentPerCycle')}: ${shown.map((b) => `${b.current ? t('thisCycle') : monthOf(b.start)} ${money(b.spent)}`).join(', ')}`}
       >
-        {shown.map((b) => (
-          <div key={b.start} className="grid h-full flex-1 grid-rows-[auto_1fr_auto] gap-1.5 text-center">
-            <span className={cn('truncate font-board text-[12px] font-semibold', b.current ? 'text-on-board' : 'text-on-board-2')}>{money(b.spent)}</span>
+        {shown.map((b, n) => (
+          <div key={b.start} ref={n ? undefined : column} className="grid h-full min-w-0 flex-1 grid-rows-[auto_1fr_auto] gap-1.5 text-center">
+            <span className={cn('font-board text-[12px] font-semibold whitespace-nowrap', b.current ? 'text-on-board' : 'text-on-board-2')}>
+              {tight ? compact(b.spent) : money(b.spent)}
+            </span>
             {/* Columns stay 24px wide at most; the column's leftover width is air. */}
             <div className="relative mx-auto flex w-full max-w-6 items-end">
               {b.current && (
@@ -441,9 +467,8 @@ export function CycleBars({ bars, cycle, className }: { bars: Bar[]; cycle: { da
         ))}
       </div>
       {pace && (
-        <span className="caps flex items-center gap-2 text-[11px] text-on-board-2">
-          <i aria-hidden className="size-3 rounded-xs border-2 border-dashed border-series-hi" />
-          {t('atThisPace', { amount: money(pace) })}
+        <span className="caps text-[11px] text-on-board-2">
+          <LineKey color="var(--series-hi)" dashed label={t('atThisPace', { amount: money(pace) })} />
         </span>
       )}
     </div>

@@ -569,7 +569,7 @@ function BackupCodes({ codes, step, leaving, onDone }: { codes: string[]; step?:
             <Button type="button" variant="secondary" autoFocus onClick={leaving.reset}>
               {t('stay')}
             </Button>
-            <Button type="button" variant="destructive" onClick={leaving.proceed}>
+            <Button type="button" variant="outline" className="text-over-text" onClick={leaving.proceed}>
               {t('leaveAnyway')}
             </Button>
           </div>
@@ -691,7 +691,8 @@ function PasskeysRow({ open, onOpen, onClose }: RowProps) {
                       </Button>
                       <Button
                         type="button"
-                        variant="destructive"
+                        variant="outline"
+                        className="text-over-text"
                         onClick={async () => {
                           // Its row is about to go, so focus moves on to the password rather than falling out of the popup.
                           setOpener('password')
@@ -1175,7 +1176,7 @@ function PocketEditor({ pocket }: { pocket: Shell['pockets'][number] }) {
                     <Button variant="secondary" onClick={() => setRemoving(null)}>
                       {t('cancel')}
                     </Button>
-                    <Button variant="destructive" onClick={() => run(() => removeMember({ data: { pocketId: pocket.id, userId: m.id } }), t('memberRemoved', { name: m.name, pocket: pocket.name }))}>
+                    <Button variant="outline" className="text-over-text" onClick={() => run(() => removeMember({ data: { pocketId: pocket.id, userId: m.id } }), t('memberRemoved', { name: m.name, pocket: pocket.name }))}>
                       {t('remove')}
                     </Button>
                   </div>
@@ -1257,7 +1258,7 @@ function PocketEditor({ pocket }: { pocket: Shell['pockets'][number] }) {
                 <Button variant="secondary" onClick={() => setLeaving(false)}>
                   {t('cancel')}
                 </Button>
-                <Button variant="destructive" onClick={() => run(() => leavePocket({ data: { pocketId: pocket.id } }), t('pocketLeft', { name: pocket.name }))}>
+                <Button variant="outline" className="text-over-text" onClick={() => run(() => leavePocket({ data: { pocketId: pocket.id } }), t('pocketLeft', { name: pocket.name }))}>
                   {t('leave')}
                 </Button>
               </div>
@@ -1277,7 +1278,7 @@ function PocketEditor({ pocket }: { pocket: Shell['pockets'][number] }) {
               <Button variant="secondary" onClick={() => setConfirming(false)}>
                 {t('cancel')}
               </Button>
-              <Button variant="destructive" onClick={() => run(() => deletePocket({ data: { pocketId: pocket.id } }), t('nameDeleted', { name: pocket.name }))}>
+              <Button variant="outline" className="text-over-text" onClick={() => run(() => deletePocket({ data: { pocketId: pocket.id } }), t('nameDeleted', { name: pocket.name }))}>
                 {t('deletePocket')}
               </Button>
             </div>

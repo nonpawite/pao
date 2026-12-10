@@ -1,7 +1,8 @@
 import { useRouter } from '@tanstack/react-router'
 import { CaretDown, Check, Receipt } from '@phosphor-icons/react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
 
 import { Button } from '#/components/ui/button'
@@ -132,6 +133,8 @@ export function BillForm({ draft, setDraft }: { draft: BillDraft | null; setDraf
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [confirming, setConfirming] = useState(false)
+  const deleteRef = useRef<HTMLButtonElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
   // The service picked from the list, for its plan prices.
   const [service, setService] = useState<Prefill | null>(null)
   const { check, field, message, clear } = useFieldErrors()
@@ -487,15 +490,24 @@ export function BillForm({ draft, setDraft }: { draft: BillDraft | null; setDraf
             )}
             {confirming ? (
               // Deleting a bill cannot be undone (its paid entries stay, unlinked), so it asks first.
-              <div role="alert" className="grid gap-3 rounded-sm bg-over/10 p-3">
+              <div role="alert" className="grid gap-3 rounded-sm border border-rule p-3">
                 <p className="text-[15px]">
                   <b className="font-semibold">{t('deleteBillTitle', { name: draft.name })}</b> {t('deleteBillHint')}
                 </p>
                 <div className="grid grid-cols-2 gap-2">
-                  <Button type="button" variant="secondary" onClick={() => setConfirming(false)}>
+                  {/* Focus follows the swap both ways, so it never drops to the page. */}
+                  <Button
+                    type="button"
+                    ref={cancelRef}
+                    variant="secondary"
+                    onClick={() => {
+                      flushSync(() => setConfirming(false))
+                      deleteRef.current?.focus()
+                    }}
+                  >
                     {t('cancel')}
                   </Button>
-                  <Button type="button" variant="destructive" disabled={busy} onClick={() => void run(() => deleteBill({ data: { pocketId: pocket.id, id: draft.id! } }), t('nameDeleted', { name: draft.name }))}>
+                  <Button type="button" variant="outline" className="text-over-text" disabled={busy} onClick={() => void run(() => deleteBill({ data: { pocketId: pocket.id, id: draft.id! } }), t('nameDeleted', { name: draft.name }))}>
                     {t('deleteBill')}
                   </Button>
                 </div>
@@ -503,7 +515,17 @@ export function BillForm({ draft, setDraft }: { draft: BillDraft | null; setDraf
             ) : (
               <div className="flex gap-2">
                 {draft.id && (
-                  <Button type="button" variant="ghost" className="-ml-5 text-over-text" disabled={busy} onClick={() => setConfirming(true)}>
+                  <Button
+                    ref={deleteRef}
+                    type="button"
+                    variant="ghost"
+                    className="-ml-5 text-over-text"
+                    disabled={busy}
+                    onClick={() => {
+                      flushSync(() => setConfirming(true))
+                      cancelRef.current?.focus()
+                    }}
+                  >
                     {t('deleteBill')}
                   </Button>
                 )}
