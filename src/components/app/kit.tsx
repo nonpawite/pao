@@ -81,8 +81,9 @@ export function Board({ children, className }: { children: ReactNode; className?
 /** A label line in a panel: quiet labels, left and right. */
 export function BoardLine({ left, right, className }: { left: ReactNode; right?: ReactNode; className?: string }) {
   return (
-    <div className={cn('caps flex items-center justify-between gap-3 text-[12px] leading-4 text-on-board-2', className)}>
-      <span className="min-w-0 truncate">{left}</span>
+    // Wraps, so at a large text size the right side drops under the left instead of overlapping it.
+    <div className={cn('caps flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[12px] leading-4 text-on-board-2', className)}>
+      <span className="min-w-0">{left}</span>
       {right && <span className="shrink-0">{right}</span>}
     </div>
   )
@@ -176,11 +177,15 @@ export function Segmented<T extends string>({
   className?: string
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  const mounted = useRef(false)
-  // A strip that scrolls (Spending's periods on a phone) keeps the chosen option in view.
+  // A strip that scrolls (Spending's periods on a phone) keeps the chosen option in view, centred clear of its edge fade.
+  // Sideways only, so a strip below the fold never scrolls the page.
   useEffect(() => {
-    if (mounted.current) ref.current?.querySelector('[aria-checked=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    mounted.current = true
+    const el = ref.current
+    const on = el?.querySelector('[aria-checked=true]')
+    if (!el || !on) return
+    const a = on.getBoundingClientRect()
+    const b = el.getBoundingClientRect()
+    el.scrollLeft += (a.left + a.right - b.left - b.right) / 2
   }, [value])
   return (
     <div ref={ref} role="radiogroup" aria-label={label} onKeyDown={onRadioKeys} className={cn('flex gap-0.5 rounded-sm bg-plate p-0.5', className)}>
@@ -193,7 +198,7 @@ export function Segmented<T extends string>({
           tabIndex={o.value === value ? 0 : -1}
           onClick={() => onChange(o.value)}
           className={cn(
-            'h-10 min-w-0 flex-1 truncate rounded-[5px] px-3 text-[13px] leading-10 text-ink-2 transition-colors hover:text-ink lg:h-8 lg:leading-8',
+            'min-h-10 min-w-0 flex-1 truncate rounded-[5px] px-3 py-1 text-[13px] leading-snug text-ink-2 transition-colors hover:text-ink lg:min-h-8',
             // In dark a white panel is darker than the plate track, so the thumb steps up a tone to stay raised.
             o.value === value && 'bg-board font-medium text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)] dark:bg-rule-strong',
           )}
@@ -206,18 +211,25 @@ export function Segmented<T extends string>({
 }
 
 const statusText: Record<LimitState, string> = { over: 'text-over-text', ahead: 'text-ahead-text', ok: 'text-ok-text', none: 'text-ink-2' }
-const statusMark: Record<LimitState, string> = { over: 'bg-over', ahead: 'bg-ahead', ok: 'bg-ok', none: 'bg-ink-3' }
+// Each state has its own shape, so it still reads where the word is hidden (under 380px) or colour is not seen.
+const statusMark: Record<LimitState, string> = {
+  over: 'size-2 rounded-xs bg-over',
+  // The ring is a thin stroke, so it takes the darker text shade to keep 3:1 against white.
+  ahead: 'size-2 rounded-full border-[1.5px] border-ahead-text',
+  ok: 'size-1.5 rounded-full bg-ok',
+  none: 'size-1.5 rounded-full bg-ink-3',
+}
 // Status words in panels use the text shades, which pass 4.5:1 on white.
 const statusOnBoard: Record<LimitState, string> = { over: 'text-over-text', ahead: 'text-ahead-text', ok: 'text-ok-text', none: 'text-on-board-2' }
 export const stateTextClass = (s: LimitState) => (s === 'ok' || s === 'none' ? 'text-ink' : statusText[s])
 
-/** A status: a round mark and On pace / Ahead / Over. */
+/** A status: a mark (dot, ring or square) and On pace / Ahead / Over. */
 export function Status({ state, onBoard, compact, className }: { state: LimitState; onBoard?: boolean; compact?: boolean; className?: string }) {
   const { t } = useT()
   const label = state === 'over' ? t('statusOver') : state === 'ahead' ? t('statusAhead') : state === 'ok' ? t('statusOk') : t('noLimit')
   return (
     <span className={cn('caps inline-flex items-center gap-1.5 text-[12.5px] whitespace-nowrap', onBoard ? statusOnBoard[state] : statusText[state], className)}>
-      <i aria-hidden className={cn('size-1.5 shrink-0 rounded-full', statusMark[state])} />
+      <i aria-hidden className={cn('shrink-0 forced-color-adjust-none', statusMark[state])} />
       <span className={cn(compact && 'max-[379px]:sr-only')}>{label}</span>
     </span>
   )
@@ -251,7 +263,7 @@ export function LimitBar({
   const fill = (Math.min(spent, limit) / scale) * 100
   const held = ((Math.min(total, limit) - Math.min(spent, limit)) / scale) * 100
   return (
-    <div aria-hidden className={cn('relative h-1', onBoard ? 'bg-board-line' : 'bg-rule', className)}>
+    <div aria-hidden className={cn('relative h-1 forced-color-adjust-none', onBoard ? 'bg-board-line' : 'bg-rule', className)}>
       <div
         // A limit bar reports state, so it wears the state colour its status label names; over dims the spent part so the red overage leads.
         className={cn(
@@ -261,7 +273,11 @@ export function LimitBar({
         style={{ width: `${fill}%` }}
       />
       {held > 0 && <div className={cn('set-aside absolute inset-y-0', onBoard ? 'text-on-board-2' : 'text-ink-3')} style={{ left: `${fill}%`, width: `${held}%` }} />}
-      {over && <div className="absolute inset-y-0 right-0 bg-over" style={{ width: `${((total - limit) / scale) * 100}%` }} />}
+      {/* Past the limit, spent money is solid red and money set aside is the same hatch, in red. */}
+      {over && <div className="absolute inset-y-0 bg-over" style={{ left: `${(limit / scale) * 100}%`, width: `${((Math.max(spent, limit) - limit) / scale) * 100}%` }} />}
+      {over && total > Math.max(spent, limit) && (
+        <div className="set-aside absolute inset-y-0 right-0 bg-over/40 text-over" style={{ width: `${((total - Math.max(spent, limit)) / scale) * 100}%` }} />
+      )}
       {pace !== undefined && (
         <span
           className={cn('absolute -inset-y-[3px] w-px', onBoard ? 'bg-ink-3' : 'bg-ink-2')}
@@ -275,7 +291,7 @@ export function LimitBar({
 /** L4: one square per day of the cycle for a per-day limit. `onBoard` draws it on the board. */
 export function DayStrip({ days, onBoard, className }: { days: StripDay['state'][]; onBoard?: boolean; className?: string }) {
   return (
-    <div aria-hidden className={cn('grid gap-[3px]', className)} style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
+    <div aria-hidden className={cn('grid gap-[3px] forced-color-adjust-none', className)} style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
       {days.map((s, i) => (
         <span
           key={i}
@@ -324,9 +340,10 @@ export function PageTitle({ title, sub, aside }: { title: string; sub?: ReactNod
 export function Tile({ title, aside, className, children }: { title: ReactNode; aside?: ReactNode; className?: string; children: ReactNode }) {
   return (
     <Board className={cn('content-start gap-4 lg:p-5', className)}>
-      <div className="caps flex items-center justify-between gap-3 text-[13px] leading-5 text-on-board-2">
-        <h2 className="min-w-0 truncate font-medium text-on-board">{title}</h2>
-        {aside && <span className="shrink-0">{aside}</span>}
+      {/* Wraps rather than truncating, so a large text size keeps the title and the aside's figure whole. */}
+      <div className="caps flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[13px] leading-5 text-on-board-2">
+        <h2 className="min-w-0 font-medium break-words text-on-board">{title}</h2>
+        {aside && <span className="min-w-0 break-words">{aside}</span>}
       </div>
       {children}
     </Board>

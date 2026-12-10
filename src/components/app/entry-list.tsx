@@ -9,7 +9,6 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '#/compone
 import type { EntryKind } from '#/lib/budget'
 import { totalsByCurrency } from '#/lib/money'
 import type { CurrencyTotal } from '#/lib/money'
-import { cn } from '#/lib/utils'
 import { addEntry, deleteEntry } from '#/server/entries'
 import { useAddEntry } from './add-entry'
 import { useMoney, useShell, useT } from './context'
@@ -92,7 +91,7 @@ export function EntryRows({
           </span>
         </span>
         {/* Spending is the default, so only income carries a sign. */}
-        <span className={cn('shrink-0 font-board text-[16px] font-semibold', e.kind === 'income' && 'text-ok-text')}>
+        <span className="shrink-0 font-board text-[16px] font-semibold">
           {money(e.amount, { sign: e.kind === 'income', currency: e.currency })}
         </span>
       </button>
@@ -132,7 +131,14 @@ export function EntryRows({
     <div className="grid">
       {body}
       <Dialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)}>
-        <DialogContent className="max-w-sm">
+        {/* Focus on the dialog itself, as the bill dialog does, so Remove is not the one selected. */}
+        <DialogContent
+          className="max-w-sm"
+          onOpenAutoFocus={(e) => {
+            e.preventDefault()
+            ;(e.currentTarget as HTMLElement).focus()
+          }}
+        >
           <DialogTitle>{removing?.note || removing?.categoryName || t('income')}</DialogTitle>
           <DialogDescription>{removing && `${money(removing.amount, { currency: removing.currency })} · ${day(removing.occurredOn, true)}`}</DialogDescription>
           {/* Edit is the usual job, so it takes the primary place; Remove stays quiet and can be undone. */}
@@ -146,7 +152,8 @@ export function EntryRows({
                 try {
                   const was = await deleteEntry({ data: { id: removing.id } })
                   void router.invalidate()
-                  toast.success(t('undone'), {
+                  const name = `${removing.note || removing.categoryName || t('income')} ${money(removing.amount, { currency: removing.currency })}`
+                  toast.success(t('removedName', { name }), {
                     duration: 10000,
                     action: {
                       label: t('undo'),

@@ -1,14 +1,13 @@
 import { Link, useRouter } from '@tanstack/react-router'
 import { CaretDown, CaretRight, Check } from '@phosphor-icons/react'
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import type { HTMLAttributes, KeyboardEvent, MouseEvent, ReactNode } from 'react'
-import { toast } from 'sonner'
 
 import { Button } from '#/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '#/components/ui/dialog'
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '#/components/ui/drawer'
-import { addDays } from '#/lib/budget'
-import type { EntryKind } from '#/lib/budget'
+import { addDays, cycleLimitState, dayLimitState } from '#/lib/budget'
+import type { EntryKind, LimitState } from '#/lib/budget'
 import { fieldAmount, operators, parseAmount, typedAmount } from '#/lib/money'
 import type { Operator } from '#/lib/money'
 import { matchNotes } from '#/lib/notes'
@@ -39,6 +38,26 @@ export const useAddEntry = () => useContext(AddContext)
 const isDesktop = () => window.matchMedia('(min-width: 1024px)').matches
 
 /** Owns the add sheet (phone) and dialog (desktop); N opens it. */
+// A single-key shortcut must be possible to turn off (WCAG 2.1.4); the choice stays on this device.
+const SHORTCUT_KEY = 'pao:shortcut-n'
+const shortcutListeners = new Set<() => void>()
+
+export function useShortcutN() {
+  const on = useSyncExternalStore(
+    (listener) => {
+      shortcutListeners.add(listener)
+      return () => shortcutListeners.delete(listener)
+    },
+    () => localStorage.getItem(SHORTCUT_KEY) !== 'off',
+    () => true,
+  )
+  const set = (next: boolean) => {
+    localStorage.setItem(SHORTCUT_KEY, next ? 'on' : 'off')
+    shortcutListeners.forEach((listener) => listener())
+  }
+  return [on, set] as const
+}
+
 export function AddEntryProvider({ children }: { children: ReactNode }) {
   const [sheet, setSheet] = useState(false)
   const [dialog, setDialog] = useState(false)
@@ -58,7 +77,7 @@ export function AddEntryProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       const target = e.target as HTMLElement
-      if (e.key !== 'n' || e.metaKey || e.ctrlKey || e.altKey || target.closest('input, textarea, [contenteditable]')) return
+      if (e.key !== 'n' || localStorage.getItem(SHORTCUT_KEY) === 'off' || e.metaKey || e.ctrlKey || e.altKey || target.closest('input, textarea, [contenteditable]')) return
       if (document.querySelector('[role=dialog], [role=alertdialog]')) return
       e.preventDefault()
       show()
@@ -88,7 +107,7 @@ export function AddEntryProvider({ children }: { children: ReactNode }) {
           showCloseButton={false}
           // Focus lands on the amount, set here rather than with autoFocus so the dialog first records what opened it.
           onOpenAutoFocus={focusAmount}
-          className="top-[max(2rem,6vh)] max-h-[calc(100dvh-4rem)] translate-y-0 overflow-y-auto sm:max-w-[880px]"
+          className="top-[max(2rem,6vh)] max-h-[calc(100dvh-4rem)] translate-y-0 overflow-y-auto forced-colors:border sm:max-w-[880px]"
         >
           <DialogTitle className="sr-only">{t('newExpense')}</DialogTitle>
           <DialogDescription className="sr-only">{t('amountHint')}</DialogDescription>
@@ -197,11 +216,14 @@ export function AddEntryForm({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [said, setSaid] = useState('')
+  // The line just removed, which the status line's Undo puts back.
+  const [gone, setGone] = useState<Awaited<ReturnType<typeof deleteEntry>> | null>(null)
   const [batch, setBatch] = useState(false)
   const [keep, setKeep] = useState(readKeep)
   const [opened, setOpened] = useState<string | null>(null)
   const [editing, setEditing] = useState<DayEntry | null>(null)
-  const [tape, setTape] = useState<{ key: string; rows: DayEntry[] } | null>(null)
+  // rows null: the day's lines failed to load.
+  const [tape, setTape] = useState<{ key: string; rows: DayEntry[] | null } | null>(null)
   const [version, setVersion] = useState(0)
   const [scrolled, setScrolled] = useState(false)
   const [amountFocus, setAmountFocus] = useState(false)
@@ -216,7 +238,13 @@ export function AddEntryForm({
   // "Saved …" stands in the effect line's place for a moment, so a one-tap chip visibly did something.
   useEffect(() => {
     if (!said) return
-    const id = setTimeout(() => setSaid(''), 5000)
+    const id = setTimeout(
+      () => {
+        setSaid('')
+        setGone(null)
+      },
+      gone ? 10000 : 5000,
+    )
     return () => clearTimeout(id)
   }, [said])
 
@@ -231,6 +259,9 @@ export function AddEntryForm({
   const { money, symbol } = useMoney(pocket.currency)
   const category = pocket.categories.find((c) => c.id === categoryId) ?? null
   const amount = parseAmount(amountText, pocket.currency)
+  // Only a finished number can be wrong: "." or "120+" are still being typed.
+  const bad = !!amountText && !amount && /\d$/.test(amountText)
+  const badId = useId()
   const suggestions = matchNotes(pocket.pastNotes, kind, note)
   const yesterday = addDays(shell.today, -1)
 
@@ -240,13 +271,14 @@ export function AddEntryForm({
     let live = true
     getDayEntries({ data: { pocketId: pocket.id, date } }).then(
       (rows) => live && setTape({ key: tapeKey, rows }),
-      () => {},
+      () => live && setTape({ key: tapeKey, rows: null }),
     )
     return () => {
       live = false
     }
   }, [tapeKey, version])
   const rows = tape?.key === tapeKey ? tape.rows : null
+  const tapeFailed = tape?.key === tapeKey && !tape.rows
 
   useEffect(() => {
     setEditing(null)
@@ -272,16 +304,30 @@ export function AddEntryForm({
   const spent = rows?.reduce((s, r) => s + (r.kind === 'expense' ? r.amount : 0), 0) ?? 0
 
   // What this line does to its limit, before saving. A line being edited stops counting at its old amount.
-  let effect: { left: number; name: string; day?: string } | null = null
+  // Its state is worked out as Today works it out, so a category Today calls too fast is not shown green here.
+  let effect: { left: number; state: LimitState; name: string; day?: string } | null = null
   if (kind === 'expense' && category && amount && category.limitType !== 'none') {
     const was = editing?.kind === 'expense' && editing.categoryId === category.id ? editing.amount : 0
     if (category.limitType === 'day' && rows) {
-      const onDay = rows.reduce((s, r) => s + (r.kind === 'expense' && r.categoryId === category.id ? r.amount : 0), 0)
-      effect = { left: category.limitAmount - onDay + was - amount, name: category.name, day: date === shell.today ? undefined : date }
+      const after = rows.reduce((s, r) => s + (r.kind === 'expense' && r.categoryId === category.id ? r.amount : 0), 0) - was + amount
+      effect = { left: category.limitAmount - after, state: dayLimitState(after, category.limitAmount), name: category.name, day: date === shell.today ? undefined : date }
     }
     if (category.limitType === 'cycle' && date >= pocket.cycle.start && date <= pocket.cycle.end)
-      effect = { left: category.limitAmount - category.spentCycle + was - amount, name: category.name }
+      effect = { name: category.name, ...cycleLimitState(category.spentCycle - was + amount, category.limitAmount, pocket.cycle.dayIndex, pocket.cycle.length) }
   }
+  const effectText =
+    effect &&
+    // A daily limit is that day's, so another day's line names it: Today's figure is not the one changing.
+    (effect.day
+      ? t(effect.left < 0 ? 'overAfterOn' : 'leftAfterOn', { amount: money(Math.abs(effect.left)), category: effect.name, day: day(effect.day, true) })
+      : t(effect.left < 0 ? 'overAfter' : 'leftAfter', { amount: money(Math.abs(effect.left)), category: effect.name })) +
+      (effect.state === 'ahead' ? ` · ${t('statusAhead')}` : '')
+  // Screen readers hear the effect once typing settles, not once per digit.
+  const [heard, setHeard] = useState('')
+  useEffect(() => {
+    const id = setTimeout(() => setHeard(effectText || ''), 600)
+    return () => clearTimeout(id)
+  }, [effectText])
 
   const defaultAccount = pocket.kind === 'personal' || kind === 'expense' ? accountId : null
 
@@ -301,6 +347,7 @@ export function AddEntryForm({
       }
       if (id) await updateEntry({ data: { id, ...data } })
       else await addEntry({ data: line.billId ? { ...data, billId: line.billId, billFor: line.billFor } : data })
+      setGone(null)
       setSaid(
         line.kind === 'income'
           ? t('savedIncome', { amount: money(line.amount) })
@@ -362,8 +409,19 @@ export function AddEntryForm({
     setCategoryId(null)
   }
 
+  // A button that goes away hands focus on; a tap on the phone sheet never took it, so focus stays put (keepFocus).
+  function handOff(to: HTMLElement | null | undefined) {
+    if (!phone || document.activeElement instanceof HTMLButtonElement) to?.focus()
+  }
+
+  // Confirmed on the sheet's own status line, not a toast: the sheet's overlay would take the toast's Undo click.
   async function remove(r: DayEntry) {
+    const i = rows?.findIndex((x) => x.id === r.id) ?? -1
+    const next = rows?.[i + 1] ?? rows?.[i - 1]
+    handOff((next && listRef.current?.querySelector<HTMLElement>(`[data-line="${next.id}"]`)) || amountRef.current)
     setOpened(null)
+    setSaid('')
+    setGone(null)
     if (editing?.id === r.id) cancelEdit()
     let was: Awaited<ReturnType<typeof deleteEntry>>
     try {
@@ -374,22 +432,23 @@ export function AddEntryForm({
     }
     setVersion((v) => v + 1)
     void router.invalidate()
-    toast.success(t('undone'), {
-      duration: 10000,
-      action: {
-        label: t('undo'),
-        onClick: async () => {
-          try {
-            await addEntry({ data: was })
-            setVersion((v) => v + 1)
-            await router.invalidate()
-            toast.success(t('entryBack'))
-          } catch {
-            toast.error(t('somethingWrong'))
-          }
-        },
-      },
-    })
+    const name = `${r.note || (r.kind === 'income' ? t('income') : catName(r.categoryId))} ${money(r.amount)}`
+    setGone(was)
+    setSaid(t('removedName', { name }))
+  }
+
+  async function undo() {
+    if (!gone) return
+    handOff(amountRef.current)
+    setGone(null)
+    try {
+      await addEntry({ data: gone })
+      setVersion((v) => v + 1)
+      void router.invalidate()
+      setSaid(t('entryBack'))
+    } catch {
+      setError(t('somethingWrong'))
+    }
   }
 
   function pickDate(d: string) {
@@ -443,7 +502,8 @@ export function AddEntryForm({
   const mod = typeof navigator !== 'undefined' && /Mac|iP/.test(navigator.platform) ? '⌘' : 'Ctrl'
 
   const tapeBlock = (
-    <div className="grid">
+    // Tapping the tape keeps the amount focused: its blur would drop the operator row and move the tap's target.
+    <div className="grid" {...keepFocus}>
       {/* Logging last night's spending is the usual job, so the day stays in view rather than in the batch details. */}
       <div role="group" aria-label={t('when')} className="flex flex-wrap gap-1.5 pb-3">
         {/* Picking the day is a step on the way to typing, so the amount takes focus back (desktop). */}
@@ -473,8 +533,18 @@ export function AddEntryForm({
           {rows && <span className="shrink-0">· {rows.length === 1 ? t('lineOne') : t('lineCount', { n: rows.length })}</span>}
           <CaretDown weight="bold" className={cn('size-3 shrink-0 transition-transform motion-reduce:transition-none', batch && 'rotate-180')} />
         </span>
-        <span className={cn('shrink-0 font-board text-[17px] font-semibold', !spent && 'text-ink-2')}>{money(spent)}</span>
+        {/* A failed load is not a ฿0 day. */}
+        {!tapeFailed && <span className={cn('shrink-0 font-board text-[17px] font-semibold', !spent && 'text-ink-2')}>{money(spent)}</span>}
       </button>
+
+      {tapeFailed && (
+        <div role="alert" className="flex items-center justify-between gap-3 border-b border-rule py-2">
+          <span className="text-[13px] text-ink-2">{t('tapeFailed')}</span>
+          <Button type="button" size={phone ? 'default' : 'sm'} onClick={() => setVersion((v) => v + 1)}>
+            {t('tryAgain')}
+          </Button>
+        </div>
+      )}
 
       {batch && (
         <div className="grid gap-2.5 border-b border-rule py-3">
@@ -534,6 +604,7 @@ export function AddEntryForm({
               <li key={r.id} className="relative grid after:absolute after:inset-x-1.5 after:bottom-0 after:h-px after:bg-rule">
                 <button
                   type="button"
+                  data-line={r.id}
                   aria-expanded={opened === r.id}
                   onClick={() => setOpened(opened === r.id ? null : r.id)}
                   className={cn(
@@ -546,7 +617,7 @@ export function AddEntryForm({
                     <span className="truncate text-[15px] font-medium">{r.note || name}</span>
                     {meta && <span className="truncate text-[12px] text-ink-2">{meta}</span>}
                   </span>
-                  <span className={cn('font-board text-[16px] font-semibold', r.kind === 'income' && 'text-ok-text')}>
+                  <span className="font-board text-[16px] font-semibold">
                     {money(r.amount, { sign: r.kind === 'income' })}
                   </span>
                 </button>
@@ -583,9 +654,9 @@ export function AddEntryForm({
       }}
     >
       <div className={cn('grid content-start gap-4', !phone && 'pr-6')}>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3" {...keepFocus}>
           <Segmented
-            label={t('newExpense')}
+            label={t('kindLabel')}
             value={kind}
             onChange={(v) => setKind(v)}
             options={[
@@ -602,7 +673,7 @@ export function AddEntryForm({
         {/* The line being typed sits on the board: its note on the left, its amount in flaps on the right. */}
         <div
           className={cn(
-            'board grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-sm',
+            'board @container grid grid-cols-[minmax(7rem,1fr)_auto] items-center gap-3 rounded-sm',
             phone ? 'px-3.5 py-3' : 'min-h-20 px-4 py-3',
           )}
         >
@@ -610,7 +681,15 @@ export function AddEntryForm({
             <span className="caps flex items-baseline gap-2 text-[11px] text-on-board-2">
               {editing ? t('editingLine') : t('nextLine')}
               {editing && (
-                <button type="button" onClick={cancelEdit} className="text-on-board underline underline-offset-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    handOff(amountRef.current)
+                    cancelEdit()
+                  }}
+                  {...keepFocus}
+                  className="text-on-board underline underline-offset-2"
+                >
                   {t('cancelEdit')}
                 </button>
               )}
@@ -622,15 +701,17 @@ export function AddEntryForm({
               maxLength={200}
               aria-label={t('note')}
               // Focus shows as an ink line under the text, as if writing on the line, not a box around the board.
-              className="-my-1.5 w-full min-w-0 border-b-2 border-transparent bg-transparent py-1.5 text-[16px] text-on-board outline-none placeholder:text-on-board-2 focus:border-ink"
+              // Forced colours would paint the transparent rule as a line, so it keeps its own colours there.
+              className="-my-1.5 min-h-11 w-full min-w-0 border-b-2 border-transparent bg-transparent py-1.5 text-[16px] text-on-board outline-none forced-color-adjust-none placeholder:text-on-board-2 focus:border-ink lg:min-h-0 forced-colors:text-[CanvasText] forced-colors:placeholder:text-[GrayText] forced-colors:focus:border-[Highlight]"
             />
           </div>
           {/* The real field is invisible over the tiles, so an ink line under them shows it has focus, like the note's. */}
           <label className="group relative flex min-w-24 justify-end">
             <span className="sr-only">{t('amount')}</span>
-            <span aria-hidden className="relative py-2">
-              <Flap text={`${symbol}${amountText || '0'}`} dim={!amountText} className={phone ? 'text-[34px]' : 'text-[32px]'} />
-              <span className="absolute inset-x-0 bottom-0 hidden h-0.5 rounded-full bg-ink group-has-[input:focus]:block" />
+            {/* A long sum shrinks to leave the note its 7rem; a tile is at most about 0.9em, the sign one more. */}
+            <span aria-hidden className="relative py-2" style={{ fontSize: `min(${phone ? 34 : 32}px, (100cqi - 8rem) / ${((amountText.length || 1) + 1) * 0.9})` }}>
+              <Flap text={`${symbol}${amountText || '0'}`} dim={!amountText} />
+              <span className="absolute inset-x-0 bottom-0 hidden h-0.5 rounded-full bg-ink forced-color-adjust-none group-has-[input:focus]:block forced-colors:bg-[Highlight]" />
             </span>
             {/* The real field lies over the tiles: typing goes to it, the tiles show it. */}
             <input
@@ -646,39 +727,53 @@ export function AddEntryForm({
                 e.preventDefault()
                 operate('=')
               }}
+              aria-invalid={bad || undefined}
+              aria-describedby={bad ? badId : undefined}
               onFocus={() => setAmountFocus(true)}
               onBlur={() => setAmountFocus(false)}
               className="absolute inset-0 cursor-text opacity-0"
             />
           </label>
         </div>
-        {/* Only a finished number can be wrong: "." or "120+" are still being typed. */}
-        {amountText && !amount && /\d$/.test(amountText) ? (
-          <span className="-mt-2 text-[13px] text-over-text">{t('badAmount')}</span>
+        {bad ? (
+          <span id={badId} className="-mt-2 text-[13px] text-over-text">
+            {t('badAmount')}
+          </span>
         ) : (
           <SumResult text={amountText} amount={amount} money={money} className="-mt-2" />
         )}
 
-        {effect ? (
+        {/* Read out from the live line below, like "Saved", so it is heard once. */}
+        {/* A removal holds the line until it times out, so its Undo stays where it was. */}
+        {effect && !gone ? (
           <p
+            aria-hidden
             className={cn(
               'caps flex items-center gap-2 rounded-sm px-3 py-2.5 text-[13px]',
-              effect.left < 0 ? 'bg-over/12 text-over-text' : 'bg-plate text-ink-2',
+              effect.state === 'over' ? 'bg-over/12 text-over-text' : 'bg-plate text-ink-2',
             )}
           >
-            <i aria-hidden className={cn('size-2 shrink-0', effect.left < 0 ? 'bg-over' : 'bg-ok')} />
-            {/* A daily limit is that day's, so another day's line names it: Today's figure is not the one changing. */}
-            {effect.day
-              ? t(effect.left < 0 ? 'overAfterOn' : 'leftAfterOn', { amount: money(Math.abs(effect.left)), category: effect.name, day: day(effect.day, true) })
-              : t(effect.left < 0 ? 'overAfter' : 'leftAfter', { amount: money(Math.abs(effect.left)), category: effect.name })}
+            <i aria-hidden className={cn('size-2 shrink-0', effect.state === 'over' ? 'bg-over' : effect.state === 'ahead' ? 'bg-ahead' : 'bg-ok')} />
+            {effectText}
+          </p>
+        ) : said ? (
+          <p className="caps flex items-center gap-2 rounded-sm bg-plate px-3 py-2.5 text-[13px] text-ink-2" {...keepFocus}>
+            <Check aria-hidden weight="bold" className="size-3.5 shrink-0 text-ok-text" />
+            <span aria-hidden>{said}</span>
+            {gone && (
+              // Full tap height, overhanging the line's padding so the line keeps its height.
+              <button
+                type="button"
+                onClick={() => void undo()}
+                className="ml-auto -my-[13px] h-11 shrink-0 px-2 text-ink underline underline-offset-2 lg:-my-[7px] lg:h-8"
+              >
+                {t('undo')}
+              </button>
+            )}
           </p>
         ) : (
-          said && (
-            <p aria-hidden className="caps flex items-center gap-2 rounded-sm bg-plate px-3 py-2.5 text-[13px] text-ink-2">
-              <Check weight="bold" className="size-3.5 shrink-0 text-ok-text" />
-              {said}
-            </p>
-          )
+          // Its room is kept from the start, so neither the first digit nor a category pick pushes the grid under the thumb.
+          kind === 'expense' && <p aria-hidden className="caps invisible px-3 py-2.5 text-[13px]">&nbsp;</p>
         )}
 
         {kind === 'expense' &&
@@ -826,7 +921,7 @@ export function AddEntryForm({
                   type="button"
                   onClick={() => operate(op)}
                   aria-label={t(operatorLabels[op])}
-                  className="grid h-10 place-items-center rounded-sm bg-plate font-board text-[22px] font-semibold active:bg-rule"
+                  className="grid h-11 place-items-center rounded-sm bg-plate font-board text-[24px] font-semibold active:bg-rule"
                 >
                   {op}
                 </button>
@@ -843,6 +938,9 @@ export function AddEntryForm({
         </div>
         <p className="sr-only" aria-live="polite">
           {said}
+        </p>
+        <p className="sr-only" aria-live="polite">
+          {heard}
         </p>
       </div>
 
@@ -915,7 +1013,7 @@ function LineAction({ danger, onClick, children }: { danger?: boolean; onClick: 
       type="button"
       onClick={onClick}
       className={cn(
-        'caps h-9 flex-1 rounded-sm border border-ink/25 bg-ground text-[12px] transition-colors hover:border-ink',
+        'caps h-11 flex-1 rounded-sm border border-ink/25 bg-ground text-[12px] transition-colors hover:border-ink lg:h-9',
         danger && 'border-over/50 text-over-text hover:border-over',
       )}
     >

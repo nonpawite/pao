@@ -42,21 +42,25 @@ test('KWD is limited to 2 decimals', () => {
   }
 })
 
-test('THB axis ticks shorten thousands to K, the same in English and Thai', () => {
+// The k/K and m/M case follows the platform's ICU data (macOS and Linux differ for en-GB), so compare without case.
+const compact = (hundredths: number, currency: string, locale: string) => compactMoney(hundredths, currency, locale).toLowerCase()
+
+test('THB axis ticks shorten thousands the way each language writes them', () => {
   for (const locale of ['en-GB', 'th-TH']) {
-    assert.equal(compactMoney(0, 'THB', locale), '\u0e3f0')
-    assert.equal(compactMoney(85_000, 'THB', locale), '\u0e3f850')
-    assert.equal(compactMoney(100_000, 'THB', locale), '\u0e3f1K')
-    assert.equal(compactMoney(128_400, 'THB', locale), '\u0e3f1.3K')
-    assert.equal(compactMoney(1_500_000, 'THB', locale), '\u0e3f15K')
+    assert.equal(compact(0, 'THB', locale), '\u0e3f0')
+    assert.equal(compact(85_000, 'THB', locale), '\u0e3f850')
+    assert.equal(compact(100_000, 'THB', locale), '\u0e3f1k')
+    assert.equal(compact(128_400, 'THB', locale), '\u0e3f1.3k')
+    assert.equal(compact(1_500_000, 'THB', locale), '\u0e3f15k')
+    assert.equal(compact(123_456_700, 'THB', locale), '\u0e3f1.2m')
   }
 })
 
 test('axis ticks write the pocket currency where its amounts put it', () => {
   for (const locale of ['en-GB', 'th-TH']) {
-    assert.equal(compactMoney(85_000, 'JPY', locale), '\u00a5850')
-    assert.equal(compactMoney(4_500_000, 'JPY', locale), '\u00a545K')
-    assert.equal(compactMoney(128_400, 'CHF', locale), 'CHF\u00a01.3K')
+    assert.equal(compact(85_000, 'JPY', locale), '\u00a5850')
+    assert.equal(compact(4_500_000, 'JPY', locale), '\u00a545k')
+    assert.equal(compact(128_400, 'CHF', locale), 'chf\u00a01.3k')
   }
 })
 

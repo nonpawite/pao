@@ -24,8 +24,11 @@ function Today() {
   const shell = useShell()
   const { t, day } = useT()
   const { money } = useMoney()
-  // With no limits and no income the cycle panel would only repeat the hero's spent figure.
-  const showCycle = data.daily.length > 0 || data.cycleLimit > 0 || data.earned > 0 || data.setAside > 0
+  // The hero says what was spent when no limit leads it; the cycle panel or the limits footer says it otherwise, never twice.
+  const heroSpent = data.daily.length === 0 && data.cycleLimit === 0
+  const showCycle = data.daily.length > 0 || data.earned > 0 || data.setAside > 0
+  // The cycle-only hero reads "spent of limit", so the footer adds the total only when unlimited spending makes it differ.
+  const showFooter = !showCycle && !heroSpent && data.cycleLimit - data.cycleLeft - data.cycleAside !== data.spent
   const shared = data.kind === 'shared' && data.members.length > 0
   // The limits table runs down the left beside every tile in the right column, so neither side leaves a hole.
   const beside = Number(data.bills.length > 0) + 1 + Number(shared) - Number(!showCycle)
@@ -53,12 +56,12 @@ function Today() {
           <BoardBody data={data} />
         </Board>
 
-        {showCycle && <CycleBoard data={data} className="lg:col-span-2" />}
+        {showCycle && <CycleBoard data={data} showSpent={!heroSpent} className="lg:col-span-2" />}
 
         {/* Bills sit above Recent in the right column; on the phone they come before the limits. */}
         {data.bills.length > 0 && <BillsTile data={data} className="lg:col-span-2 lg:col-start-5" />}
 
-        <LimitsBoard data={data} className={cn('lg:col-span-4 lg:self-start', span)} />
+        <LimitsBoard data={data} showSpent={showFooter} className={cn('lg:col-span-4 lg:self-start', span)} />
 
         <Tile
           title={t('recent')}
@@ -179,17 +182,19 @@ function BoardBody({ data }: { data: TodayData }) {
 }
 
 /** The cycle so far against what came in; the whole board opens Review. */
-function CycleBoard({ data, className }: { data: TodayData; className?: string }) {
+function CycleBoard({ data, showSpent, className }: { data: TodayData; showSpent: boolean; className?: string }) {
   const { t } = useT()
   const { money } = useMoney()
   const left = data.earned - data.spent - data.setAside
   return (
     <Link to="/review" className={cn('board grid content-start gap-4 rounded-lg p-4 transition-colors hover:bg-flap lg:p-5', className)}>
       <BoardLine left={t('thisCycle')} />
-      <span className="flex flex-wrap items-end gap-x-3 gap-y-2">
-        <Figure text={money(data.spent)} className="text-[30px] lg:text-[32px]" />
-        <span className="pb-1 text-[15px] leading-tight text-ink-2">{t('spent')}</span>
-      </span>
+      {showSpent && (
+        <span className="flex flex-wrap items-end gap-x-3 gap-y-2">
+          <Figure text={money(data.spent)} className="text-[30px] lg:text-[32px]" />
+          <span className="pb-1 text-[15px] leading-tight text-ink-2">{t('spent')}</span>
+        </span>
+      )}
       {data.earned > 0 && (
         <span className="grid gap-2.5">
           <span aria-hidden className="relative flex h-1 bg-board-line">
@@ -215,20 +220,22 @@ function CycleBoard({ data, className }: { data: TodayData; className?: string }
   )
 }
 
-// Under 380px the status keeps only its dot (the word goes to screen readers), so the name keeps room to read.
+// Under 380px the status keeps only its mark (the word goes to screen readers), so the name keeps room to read.
 // The amount column grows past its width for a wide sign (CHF 12,345.50) and takes the room from the name.
-const limitCols = 'grid grid-cols-[minmax(0,1fr)_minmax(84px,auto)_12px] items-center gap-x-3 min-[380px]:grid-cols-[minmax(0,1fr)_minmax(88px,auto)_84px]'
+// In a narrow panel (a large text size) the amount and status drop under the name instead.
+const limitCols =
+  'grid grid-cols-[minmax(0,1fr)_minmax(84px,auto)_12px] items-center gap-x-3 min-[380px]:grid-cols-[minmax(0,1fr)_minmax(88px,auto)_84px] @max-[18rem]:grid-cols-1'
 
 /** The cycle table in a panel: each category, what is left, and its status; problems first. */
-function LimitsBoard({ data, className }: { data: TodayData; className?: string }) {
+function LimitsBoard({ data, showSpent, className }: { data: TodayData; showSpent: boolean; className?: string }) {
   const { t } = useT()
   const { money } = useMoney()
   return (
-    <Board className={cn('content-start lg:p-5', className)}>
+    <Board className={cn('@container content-start lg:p-5', className)}>
       <div className={cn(limitCols, 'caps pb-2.5 text-[12px] leading-4 text-on-board-2')}>
         <h2>{t('limits')}</h2>
-        <span className="text-right">{t('colLeft')}</span>
-        <span className="text-right max-[379px]:sr-only">{t('colStatus')}</span>
+        <span className="text-right @max-[18rem]:hidden">{t('colLeft')}</span>
+        <span className="text-right max-[379px]:sr-only @max-[18rem]:hidden">{t('colStatus')}</span>
       </div>
 
       {!data.hasCategories && (
@@ -272,7 +279,7 @@ function LimitsBoard({ data, className }: { data: TodayData; className?: string 
         />
       ))}
 
-      {data.hasCategories && (
+      {data.hasCategories && showSpent && (
         <div className="caps flex items-baseline justify-between border-t-2 border-board-line pt-3 text-[13px]">
           <span className="text-on-board-2">{t('spent')}</span>
           <span className="text-[17px]">{money(data.spent)}</span>
@@ -293,15 +300,16 @@ function LimitRow({ id, name, left, state, sub, below }: { id: string; name: str
       <span className={limitCols}>
         <span className="flex min-w-0 items-center gap-3">
           <CategoryGlyph name={name} className="size-7" />
-          <span className="grid min-w-0">
-            <span className="truncate text-[16px] font-medium">{name}</span>
-            {sub}
+          <span className="line-clamp-2 min-w-0 text-[16px] font-medium break-words">{name}</span>
+        </span>
+        <span className="contents @max-[18rem]:flex @max-[18rem]:flex-wrap @max-[18rem]:items-center @max-[18rem]:justify-between @max-[18rem]:gap-x-3 @max-[18rem]:pl-10">
+          <span className={cn('text-right font-board text-[17px] font-semibold whitespace-nowrap', state === 'over' && 'text-over-text', left === null && 'text-on-board-2')}>
+            {left === null ? '—' : left < 0 ? `−${money(-left)}` : money(left)}
           </span>
+          <Status state={state} onBoard compact className="justify-self-end" />
         </span>
-        <span className={cn('text-right font-board text-[17px] font-semibold', state === 'over' && 'text-over-text', left === null && 'text-on-board-2')}>
-          {left === null ? '—' : left < 0 ? `−${money(-left)}` : money(left)}
-        </span>
-        <Status state={state} onBoard compact className="justify-self-end" />
+        {/* Under the name across the whole row, so a long note never squeezes into the name's column beside the figure. */}
+        {sub && <span className="col-span-full grid pl-10">{sub}</span>}
       </span>
       {below}
     </Link>

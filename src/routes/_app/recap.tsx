@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 
 import { useCategoryColor } from '#/components/app/charts'
 import { useActivePocket, useMoney, useT } from '#/components/app/context'
-import { DayStrip, useDocumentTitle } from '#/components/app/kit'
+import { DayStrip, LimitBar, useDocumentTitle } from '#/components/app/kit'
 import { Button } from '#/components/ui/button'
 import { cn } from '#/lib/utils'
 import { getRecap } from '#/server/review'
@@ -23,6 +23,8 @@ function Recap() {
   const { money } = useMoney()
   const color = useCategoryColor()
   const [i, setI] = useState(0)
+  // The card speaks up only once the member steps, so opening the recap stays quiet.
+  const [stepped, setStepped] = useState(false)
   useDocumentTitle(t('recap'))
   // Set once the cards are built below; the arrow keys stop at either end.
   const total = useRef(1)
@@ -30,10 +32,23 @@ function Recap() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'ArrowRight') setI((n) => Math.min(n + 1, total.current - 1))
       if (e.key === 'ArrowLeft') setI((n) => Math.max(0, n - 1))
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') setStepped(true)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+  // The last card has no Next: stepping onto it hands focus to its first action, and stepping off it hands focus to Back,
+  // so focus never drops to the page.
+  const keep = useRef<HTMLAnchorElement>(null)
+  const backButton = useRef<HTMLButtonElement>(null)
+  const was = useRef(i)
+  useEffect(() => {
+    const end = total.current - 1
+    if (stepped && i >= end) keep.current?.focus()
+    // The browser blurs a focused element in a card going inert only later, so look for either.
+    else if (was.current >= end && (document.activeElement === document.body || document.activeElement?.closest('[inert]'))) backButton.current?.focus()
+    was.current = i
+  }, [i, stepped])
 
   if (data.empty)
     return (
@@ -54,7 +69,8 @@ function Recap() {
           <>
             <Figure amount={money(Math.abs(kept))} suffix={kept >= 0 ? t('keptSuffix') : t('overEarned')} />
             {data.keptDelta !== null && (
-              <p className={cn('caps text-[14px]', data.keptDelta >= 0 ? 'text-ok-text' : 'text-ahead-text')}>
+              // Amber means a limit's pace; keeping less than last time is said in ink.
+              <p className={cn('caps text-[14px]', data.keptDelta >= 0 ? 'text-ok-text' : 'text-on-board')}>
                 {t(data.keptDelta >= 0 ? 'keptMore' : 'keptLess', { amount: money(Math.abs(data.keptDelta)) })}
               </p>
             )}
@@ -102,20 +118,37 @@ function Recap() {
       body: (
         <>
           <Statement>
-            {d.overDays > 0 ? t('overOnDays', { category: d.name, n: d.overDays }) : t('neverOver', { category: d.name })}
+            {d.overDays === 1
+              ? t('overOnDaysOne', { category: d.name })
+              : d.overDays > 0
+                ? t('overOnDays', { category: d.name, n: d.overDays })
+                : t('neverOver', { category: d.name })}
           </Statement>
           <DayStrip days={d.strip} onBoard />
         </>
       ),
     })),
     ...(data.best
-      ? [{ key: 'best', body: <Statement>{t('stayedUnder', { category: data.best.name, pct: data.best.pct })}</Statement> }]
+      ? [
+          {
+            key: 'best',
+            body: (
+              <>
+                <Statement>{t('stayedUnder', { category: data.best.name, pct: data.best.pct })}</Statement>
+                <div className="grid gap-2 pt-4">
+                  <LimitBar spent={data.best.spent} limit={data.best.limit} state="ok" onBoard />
+                  <p className="caps text-[12px] text-on-board-2">{t('spentOfLimit', { spent: money(data.best.spent), limit: money(data.best.limit) })}</p>
+                </div>
+              </>
+            ),
+          },
+        ]
       : []),
     {
       key: 'next',
       body: (
         <>
-          <Statement>{t('nextCycleLimits')}</Statement>
+          <Statement>{t('cycleLimits')}</Statement>
           <ul className="grid gap-2 text-[17px]">
             {data.limits.map((l) => (
               <li key={l.id} className="flex justify-between border-b border-board-line pb-2">
@@ -124,9 +157,12 @@ function Recap() {
               </li>
             ))}
           </ul>
-          <div className="relative z-10 grid gap-2 pt-4">
+          {/* Side by side, so the tallest card (this one) sets a shorter panel for every card. */}
+          <div className="relative z-10 grid grid-cols-2 gap-2 pt-4">
             <Button asChild size="lg">
-              <Link to="/">{t('keepLimits')}</Link>
+              <Link ref={keep} to="/">
+                {t('keepLimits')}
+              </Link>
             </Button>
             <Button asChild size="lg" variant="ghost" className="text-on-board hover:bg-flap">
               <Link to="/settings" search={{ pocket: pocket.id }}>{t('adjustLimits')}</Link>
@@ -138,15 +174,21 @@ function Recap() {
   ]
   total.current = cards.length
   const at = Math.min(i, cards.length - 1)
-  const card = cards[at]
   const last = at >= cards.length - 1
-  const next = () => setI(Math.min(at + 1, cards.length - 1))
-  const back = () => setI(Math.max(0, at - 1))
+  const next = () => {
+    setStepped(true)
+    setI(Math.min(at + 1, cards.length - 1))
+  }
+  const back = () => {
+    setStepped(true)
+    setI(Math.max(0, at - 1))
+  }
+  const position = t('overDaysValue', { n: at + 1, total: cards.length })
 
   return (
     <main className="mx-auto grid w-full max-w-[520px] px-4 pt-[max(12px,env(safe-area-inset-top))] pb-4 lg:pt-8">
       <section
-        className="board relative flex min-h-[min(520px,calc(100dvh-180px))] flex-col gap-5 overflow-hidden rounded-lg p-5 lg:min-h-[480px]"
+        className="board relative flex flex-col gap-5 overflow-hidden rounded-lg p-5"
         aria-roledescription="carousel"
         aria-label={range(data.cycle.start, data.cycle.end)}
       >
@@ -164,24 +206,32 @@ function Recap() {
           </div>
         </div>
 
-        {/* Content sits at the foot of the card, like the front of a pass. */}
-        <div key={card.key} className="flex flex-1 flex-col justify-end gap-4 animate-in fade-in slide-in-from-right-4 duration-300">
-          {card.body}
+        {/* The live region stays mounted while the card inside it changes, so each new card is read out, with its place. */}
+        {/* Every card sits in one cell, the others hidden, so the panel keeps the tallest card's height and the nav never jumps.
+            transition-none: duration-300 would ease visibility too, and a card still hidden cannot take focus. */}
+        <div aria-live={stepped ? 'polite' : 'off'} className="grid flex-1">
+          {cards.map((c, n) => (
+            <div
+              key={c.key}
+              inert={n !== at}
+              className={cn('col-start-1 row-start-1 flex flex-col gap-4 transition-none', n === at ? 'animate-in fade-in slide-in-from-right-4 duration-300' : 'invisible')}
+            >
+              {n === at && <span className="sr-only">{position}</span>}
+              {c.body}
+            </div>
+          ))}
         </div>
 
         {/* The way on, said out loud: Back, where you are, Next. */}
         <div className="relative z-10 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+          {/* Back stays mounted at the start, aria-disabled not disabled, so keyboard focus never drops to the page. */}
           <span>
-            {at > 0 && (
-              <Button variant="ghost" onClick={back} className="-ml-3 text-on-board">
-                <CaretLeft aria-hidden weight="bold" />
-                {t('back')}
-              </Button>
-            )}
+            <Button ref={backButton} variant="ghost" onClick={back} aria-disabled={at === 0} className={cn('-ml-3 text-on-board', endButton)}>
+              <CaretLeft aria-hidden weight="bold" />
+              {t('back')}
+            </Button>
           </span>
-          <span className="font-board text-[13px] text-on-board-2" aria-live="polite">
-            {t('overDaysValue', { n: at + 1, total: cards.length })}
-          </span>
+          <span className="font-board text-[13px] text-on-board-2">{position}</span>
           <span className="justify-self-end">
             {!last && (
               <Button onClick={next}>
@@ -199,6 +249,8 @@ function Recap() {
     </main>
   )
 }
+
+const endButton = 'aria-disabled:pointer-events-none aria-disabled:opacity-40'
 
 function Figure({ amount, suffix }: { amount: string; suffix: string }) {
   return (

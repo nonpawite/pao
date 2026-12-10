@@ -14,6 +14,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppSplatRouteImport } from './routes/_app/$'
 import { Route as AppBillsRouteImport } from './routes/_app/bills'
 import { Route as AppRecapRouteImport } from './routes/_app/recap'
 import { Route as AppReviewRouteImport } from './routes/_app/review'
@@ -44,6 +45,11 @@ const SignupRoute = SignupRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSplatRoute = AppSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
   getParentRoute: () => AppRoute,
 } as any)
 const AppBillsRoute = AppBillsRouteImport.update({
@@ -87,6 +93,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
   '/signup': typeof SignupRoute
+  '/$': typeof AppSplatRoute
   '/bills': typeof AppBillsRoute
   '/recap': typeof AppRecapRoute
   '/review': typeof AppReviewRoute
@@ -99,6 +106,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
   '/signup': typeof SignupRoute
+  '/$': typeof AppSplatRoute
   '/bills': typeof AppBillsRoute
   '/recap': typeof AppRecapRoute
   '/review': typeof AppReviewRoute
@@ -114,6 +122,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
   '/signup': typeof SignupRoute
+  '/_app/$': typeof AppSplatRoute
   '/_app/bills': typeof AppBillsRoute
   '/_app/recap': typeof AppRecapRoute
   '/_app/review': typeof AppReviewRoute
@@ -130,6 +139,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/setup'
     | '/signup'
+    | '/$'
     | '/bills'
     | '/recap'
     | '/review'
@@ -142,6 +152,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/setup'
     | '/signup'
+    | '/$'
     | '/bills'
     | '/recap'
     | '/review'
@@ -156,6 +167,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/setup'
     | '/signup'
+    | '/_app/$'
     | '/_app/bills'
     | '/_app/recap'
     | '/_app/review'
@@ -211,6 +223,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/$': {
+      id: '/_app/$'
+      path: '/$'
+      fullPath: '/$'
+      preLoaderRoute: typeof AppSplatRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/bills': {
       id: '/_app/bills'
       path: '/bills'
@@ -264,6 +283,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppSplatRoute: typeof AppSplatRoute
   AppBillsRoute: typeof AppBillsRoute
   AppRecapRoute: typeof AppRecapRoute
   AppReviewRoute: typeof AppReviewRoute
@@ -274,6 +294,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppSplatRoute: AppSplatRoute,
   AppBillsRoute: AppBillsRoute,
   AppRecapRoute: AppRecapRoute,
   AppReviewRoute: AppReviewRoute,

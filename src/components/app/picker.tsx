@@ -161,7 +161,7 @@ export function Picker<T extends string | number>({
                   className={cn(
                     'rounded-sm transition-colors hover:bg-flap',
                     // A grid holds figures in board type; a list holds names.
-                    grid ? 'grid h-9 min-w-10 place-items-center font-board text-[15px] font-semibold' : 'flex h-10 items-center px-3 text-left text-[15px] whitespace-nowrap',
+                    grid ? 'grid h-11 min-w-10 place-items-center font-board text-[15px] font-semibold lg:h-9' : 'flex h-11 items-center px-3 text-left text-[15px] whitespace-nowrap lg:h-10',
                     o.wide && 'caps text-[12px]',
                     on && 'bg-ink text-ground hover:bg-ink',
                   )}
@@ -224,7 +224,19 @@ export function DatePicker({
   function onKey(e: KeyboardEvent<HTMLDivElement>) {
     const days: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }
     const months: Record<string, number> = { PageUp: -1, PageDown: 1 }
-    const next = e.key in days ? clamp(addDays(cursor, days[e.key])) : e.key in months ? toMonth(shiftMonth(month, months[e.key])) : null
+    // Home and End go to the week's first and last day, within the month, as on the bills calendar.
+    const col = cells.indexOf(cursor) % 7
+    const week: Record<string, number> = { Home: -col, End: 6 - col }
+    const last = addDays(`${shiftMonth(month, 1)}-01`, -1)
+    const inMonth = (d: ISODate) => (d < `${month}-01` ? `${month}-01` : d > last ? last : d)
+    const next =
+      e.key in days
+        ? clamp(addDays(cursor, days[e.key]))
+        : e.key in months
+          ? toMonth(shiftMonth(month, months[e.key]))
+          : e.key in week
+            ? clamp(inMonth(addDays(cursor, week[e.key])))
+            : null
     if (!next) return
     e.preventDefault()
     // The day may be in a month not drawn yet: draw it now, so focus never drops to the page between keys.
@@ -295,8 +307,8 @@ export function DatePicker({
                   onClick={() => pick(d)}
                   className={cn(
                     'relative grid size-11 place-items-center rounded-sm font-board text-[15px] transition-colors enabled:hover:bg-flap disabled:opacity-35 lg:size-9',
-                    // Days from the months either side fill the weeks, quieter than this month's.
-                    d.slice(0, 7) === month ? 'font-semibold' : 'text-on-board-2',
+                    // Days from the months either side fill the weeks, quieter than this month's; today steps up in ink, not only the accent line.
+                    d === shell.today ? 'font-semibold text-on-board' : d.slice(0, 7) === month ? 'font-medium' : 'text-on-board-2',
                     on && 'bg-ink text-ground enabled:hover:bg-ink',
                   )}
                 >

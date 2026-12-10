@@ -9,6 +9,7 @@ import { cn } from '#/lib/utils'
 import { setActivePocket } from '#/server/shell'
 import type { Shell } from '#/server/shell'
 import { useActivePocket, useMoney, useShell, useT } from './context'
+import { useShortcutN } from './add-entry'
 import { Avatar } from './kit'
 
 type Pocket = Shell['pockets'][number]
@@ -20,7 +21,16 @@ function useHeadline() {
     const daily = p.categories.find((c) => c.limitType === 'day')
     if (daily) {
       const left = daily.limitAmount - daily.spentToday
-      return { amount: Math.abs(left), label: left < 0 ? t('overToday') : t('leftToday'), over: left < 0, spent: daily.spentToday, limit: daily.limitAmount }
+      // Say whose figure it is; a long name truncates on its own, so the period word always shows.
+      const [before, after] = t(left < 0 ? 'overForToday' : 'leftForToday', { category: '\0' }).split('\0')
+      const label = (
+        <>
+          {before}
+          <span className="inline-block max-w-full truncate align-bottom">{daily.name}</span>
+          {after}
+        </>
+      )
+      return { amount: Math.abs(left), label, over: left < 0, spent: daily.spentToday, limit: daily.limitAmount }
     }
     const limited = p.categories.filter((c) => c.limitType === 'cycle')
     if (!limited.length) return { amount: p.categories.reduce((s, c) => s + c.spentCycle, 0), label: t('spentCycleLabel'), over: false, spent: 0, limit: 0 }
@@ -145,11 +155,11 @@ function PocketSwitch() {
             >
               <span className={cn('flex items-center gap-2 text-[14px]', on ? 'font-medium text-ink' : 'text-ink-2')}>
                 <PocketChip color={p.color} />
-                <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                <span className="line-clamp-2 min-w-0 flex-1 break-words">{p.name}</span>
                 {on && <Check aria-hidden className="size-4 shrink-0" />}
               </span>
-              <span className={cn('truncate pl-4 text-[12px]', h.over ? 'text-over-text' : 'text-ink-2')}>
-                <span className="font-board">{money(h.amount, { currency: p.currency })}</span> {h.label}
+              <span className={cn('pl-4 text-[12px]', h.over ? 'text-over-text' : 'text-ink-2')}>
+                <span className="font-board whitespace-nowrap">{money(h.amount, { currency: p.currency })}</span> {h.label}
               </span>
             </button>
           )
@@ -170,7 +180,7 @@ function NavTile({ to, label, Icon, figure, sub, subClass }: { to: string; label
       <Icon aria-hidden className="size-[18px]" />
       <span className="grid min-w-0 leading-snug">
         <span className="truncate text-[14px] group-data-[status=active]:font-medium">{label}</span>
-        <span className={cn('truncate text-[12px] text-ink-2', subClass)}>{sub}</span>
+        <span className={cn('text-[12px] text-ink-2', subClass)}>{sub}</span>
       </span>
       {figure !== undefined && <span className="font-board text-[13px] font-medium">{figure}</span>}
     </Link>
@@ -184,6 +194,7 @@ export function Sidebar({ onAdd }: { onAdd: () => void }) {
   const headline = useHeadline()
   const { t } = useT()
   const { money } = useMoney()
+  const [shortcutN] = useShortcutN()
   const h = headline(pocket)
   const spentCycle = pocket.categories.reduce((s, c) => s + c.spentCycle, 0)
   const spentToday = pocket.categories.reduce((s, c) => s + c.spentToday, 0)
@@ -218,16 +229,18 @@ export function Sidebar({ onAdd }: { onAdd: () => void }) {
         <button
           type="button"
           onClick={onAdd}
-          aria-keyshortcuts="N"
+          aria-keyshortcuts={shortcutN ? 'N' : undefined}
           className="flex h-10 items-center justify-between rounded-sm bg-primary px-3 text-[14px] font-medium text-primary-foreground hover:opacity-90"
         >
           <span className="flex items-center gap-2">
             <Plus aria-hidden className="size-4" weight="bold" />
             {t('newExpense')}
           </span>
-          <kbd aria-hidden className="rounded-xs border border-current/40 px-1.5 font-board text-[11px]">
-            N
-          </kbd>
+          {shortcutN && (
+            <kbd aria-hidden className="rounded-xs border border-current/40 px-1.5 font-board text-[11px]">
+              N
+            </kbd>
+          )}
         </button>
         <Link
           to="/settings"

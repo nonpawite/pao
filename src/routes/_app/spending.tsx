@@ -76,7 +76,8 @@ function Spending() {
               <BoardLine
                 left={t('earned')}
                 // Each currency keeps its own figure, never a sum (ADR 0001).
-                right={<span className="text-ok-text">{data.totals.earned.map((c) => money(c.total, { currency: c.currency, sign: true })).join(' · ')}</span>}
+                // Income is ink with its + sign; colour is kept for state and category.
+                right={<span className="text-on-board">{data.totals.earned.map((c) => money(c.total, { currency: c.currency, sign: true })).join(' · ')}</span>}
               />
             )}
           </Tile>
@@ -92,7 +93,7 @@ function Spending() {
           ))}
         </div>
 
-        <Tile title={t('entries')} aside={count} className="lg:col-span-4 lg:row-start-2">
+        <Tile title={t('entries')} aside={<span role="status">{count}</span>} className="lg:col-span-4 lg:row-start-2">
           {data.entries.length ? (
             <EntryRows entries={data.entries} today={data.today} who={data.members.length > 1} pockets={pockets} grouped />
           ) : (
@@ -162,8 +163,8 @@ function Filters({
           { value: 'all', label: t('periodAll') },
           { value: 'custom', label: t('periodCustom') },
         ]}
-        // Five periods do not fit a phone's width: the strip scrolls rather than cutting the words.
-        className="m-3 mb-0 overflow-x-auto lg:m-4 lg:mb-0 max-lg:[&>button]:flex-none max-lg:[&>button]:px-4"
+        // Five periods do not fit a phone's width: the strip scrolls rather than cutting the words, and the fade at the edge says so.
+        className="m-3 mb-0 overflow-x-auto lg:m-4 lg:mb-0 max-lg:pr-10 max-lg:[mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)] max-lg:[&>button]:flex-none max-lg:[&>button]:px-4"
       />
       <div className="flex flex-wrap items-center gap-2 p-3 lg:p-4">
         {s.period === 'custom' && (
@@ -175,7 +176,7 @@ function Filters({
         <label className="relative flex min-w-0 flex-[2_1_180px] items-center">
           <span className="sr-only">{t('searchNotes')}</span>
           <MagnifyingGlass aria-hidden className="pointer-events-none absolute left-3 size-4 text-on-board-2" weight="bold" />
-          <input type="search" value={q} maxLength={100} onChange={(e) => setQ(e.target.value)} placeholder={t('searchNotes')} className={cn(field, 'w-full pl-9')} />
+          <input type="search" value={q} maxLength={100} onChange={(e) => setQ(e.target.value)} placeholder={t('searchNotes')} className={cn(field, 'w-full pl-9 [&::-webkit-search-cancel-button]:appearance-none')} />
         </label>
         <button
           type="button"

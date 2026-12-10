@@ -12,7 +12,13 @@ const Toaster = ({ ...props }: ToasterProps) => {
       className="toaster group"
       toastOptions={{
         classNames: {
-          actionButton: "!rounded-sm !bg-ink !text-[13px] !font-medium !text-ground",
+          // Alt+T focuses the list, which has no height of its own, so its toasts wear the ink ring; Tab then rings one toast.
+          // The list uses :focus, since browsers skip :focus-visible for focus moved by a modifier shortcut.
+          toast:
+            "group-focus:!outline-2 group-focus:!outline-offset-2 group-focus:!outline-(--focus) focus-visible:!outline-2 focus-visible:!outline-offset-2 focus-visible:!outline-(--focus)",
+          // Sonner's own CSS drops the outline, so the app's focus ring and phone tap height need `!`.
+          actionButton:
+            "!h-11 !rounded-sm !bg-ink !px-3 !text-[13px] !font-medium !text-ground focus-visible:!shadow-none focus-visible:!outline-2 focus-visible:!outline-offset-2 focus-visible:!outline-(--focus) lg:!h-8",
         },
       }}
       icons={{
@@ -32,8 +38,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--success-text": "var(--on-board)",
           "--success-border": "var(--board-line)",
           "--error-bg": "var(--board)",
-          "--error-text": "var(--over-text)",
-          "--error-border": "var(--over)",
+          // Failure is the red icon alone; the panel stays the same white with one hairline.
+          "--error-text": "var(--on-board)",
+          "--error-border": "var(--board-line)",
           "--border-radius": "6px",
         } as React.CSSProperties
       }

@@ -8,6 +8,7 @@ import {
   householdDay,
   monthCells,
   previousCycle,
+  rangeFacts,
   shiftMonth,
   sortByState,
 } from './budget.ts'
@@ -90,4 +91,19 @@ test('household day falls back to UTC when APP_TZ is unset', () => {
     if (saved === undefined) delete process.env.APP_TZ
     else process.env.APP_TZ = saved
   }
+})
+
+test('range facts average weekdays over every day in the range, not only days with entries', () => {
+  // 2 Nov 2026 is a Monday; the range is two whole weeks.
+  const rows = [
+    { amount: 1000, occurredOn: '2026-11-02', label: 'Coffee' },
+    { amount: 2600, occurredOn: '2026-11-09', label: 'Coffee' },
+    { amount: 400, occurredOn: '2026-11-09', label: 'Lunch' },
+  ]
+  const f = rangeFacts(rows, '2026-11-02', '2026-11-15')!
+  assert.equal(f.days, 14)
+  assert.deepEqual(f.weekday, [2000, 0, 0, 0, 0, 0, 0])
+  assert.deepEqual(f.biggest, { date: '2026-11-09', amount: 3000 })
+  assert.deepEqual(f.most, { name: 'Coffee', count: 2 })
+  assert.equal(rangeFacts([], '2026-11-02', '2026-11-15'), null)
 })

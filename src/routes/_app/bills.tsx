@@ -1,18 +1,19 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { CaretLeft, CaretRight, Plus, Receipt } from '@phosphor-icons/react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { KeyboardEvent, RefObject } from 'react'
 import { z } from 'zod'
 
 import { BillForm, draftFrom, useNewDraft } from '#/components/app/bill-form'
 import type { BillDraft } from '#/components/app/bill-form'
-import { BillRows } from '#/components/app/bills'
+import { BillRows, BillStatus, PayButton } from '#/components/app/bills'
 import { Button } from '#/components/ui/button'
 import { useCategoryColor } from '#/components/app/charts'
 import { useActivePocket, useMoney, useShell, useT } from '#/components/app/context'
 import { PocketTabs } from '#/components/app/frame'
 import { Board, CategoryGlyph, Figure, PageTitle, Segmented, Tile, boardGrid, pageMain } from '#/components/app/kit'
 import { isOwed, perMonthByAccount, timesAYear } from '#/lib/bills'
-import { daysInMonth, diffDays, iso, monthCells, parts, shiftMonth } from '#/lib/budget'
+import { addDays, daysInMonth, diffDays, iso, monthCells, parts, shiftMonth } from '#/lib/budget'
 import { ordinal } from '#/lib/i18n'
 import { cn } from '#/lib/utils'
 import { getBillsPage } from '#/server/bills'
@@ -45,11 +46,13 @@ function Bills() {
   const { t } = useT()
   const newDraft = useNewDraft()
   const [draft, setDraft] = useState<BillDraft | null>(null)
+  // The day the calendar's arrow keys reached in another month: its grid focuses it once that month is drawn.
+  const focusDay = useRef<string | null>(null)
   const edit = pocket.role === 'owner' ? (b: Parameters<typeof draftFrom>[0]) => setDraft(draftFrom(b)) : undefined
   const add = (date?: string) => setDraft(newDraft(date))
   const switcher = (className: string) => (
     <Segmented
-      label={t('bills')}
+      label={t('view')}
       value={view}
       onChange={(v) => void navigate({ search: (s) => ({ ...s, view: v === 'list' ? undefined : v }) })}
       options={[
@@ -78,13 +81,21 @@ function Bills() {
         {switcher('w-full')}
         {view === 'calendar' && <MonthNav month={data.month} today={data.today} />}
       </div>
-      {view === 'calendar' ? <CalendarView key={data.month} data={data} onEdit={edit} onAdd={add} /> : <ListView data={data} onEdit={edit} onAdd={add} />}
+      {view === 'calendar' ? (
+        <CalendarView key={data.month} data={data} onEdit={edit} onAdd={add} focusDay={focusDay} />
+      ) : (
+        <ListView data={data} onEdit={edit} onAdd={add} />
+      )}
       <BillForm draft={draft} setDraft={setDraft} />
     </main>
   )
 }
 
-const listCols = 'grid grid-cols-[minmax(0,1fr)_68px_60px] items-center gap-x-3 lg:grid-cols-[minmax(0,1fr)_132px_96px_110px]'
+// The amount and Next columns grow past their widths for a long figure or status and take the room from the name.
+const deskCols = 'lg:grid lg:grid-cols-[minmax(0,1fr)_132px_minmax(96px,auto)_minmax(110px,auto)]'
+const listCols = `grid grid-cols-[minmax(0,1fr)_minmax(68px,auto)_minmax(60px,auto)] items-center gap-x-3 @max-[18rem]:grid-cols-1 ${deskCols}`
+// A row wraps on the phone, so at a large text size the amount and Next drop under the name instead of covering it.
+const rowCols = `flex flex-wrap items-center gap-x-3 gap-y-1.5 ${deskCols}`
 
 /** The pocket's bills as a timetable, soonest first, with what they cost a month and a year. */
 function ListView({ data, onEdit, onAdd }: { data: BillsPage; onEdit?: (b: Parameters<typeof draftFrom>[0]) => void; onAdd: (date?: string) => void }) {
@@ -120,26 +131,27 @@ function ListView({ data, onEdit, onAdd }: { data: BillsPage; onEdit?: (b: Param
       const n = diffDays(b.due!, data.today)
       return <span className="text-over-text">{n === 1 ? t('billLateOne') : t('billLate', { n })}</span>
     }
-    if (b.state === 'today') return <span className="text-ahead-text">{t('billToday')}</span>
+    if (b.state === 'today') return <span className="font-medium text-ink">{t('billToday')}</span>
     if (b.paused) return t('pausedState')
     if (b.trialDaysLeft !== null) return b.trialDaysLeft === 1 ? t('trialLeftOne') : t('trialLeft', { n: b.trialDaysLeft })
     return b.next ? day(b.next) : t('endedBills')
   }
+  // The name's button stretches over the row, so a tap anywhere edits; Mark paid sits above it.
   const row = (b: BillsPage['bills'][number]) => (
-          <button
+          <div
             key={b.id}
-            type="button"
-            disabled={!onEdit}
-            onClick={() => onEdit?.(b)}
-            className={cn(
-              listCols,
-              'group -mx-2 border-t border-board-line px-2 py-3 text-left transition-colors enabled:hover:bg-flap disabled:cursor-default',
-            )}
+            className={cn(rowCols, 'relative -mx-2 border-t border-board-line px-2 py-3 transition-colors', onEdit && 'hover:bg-flap')}
           >
-            <span className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              data-bill={b.id}
+              disabled={!onEdit}
+              onClick={() => onEdit?.(b)}
+              className="flex min-w-0 flex-1 basis-[8em] items-center gap-3 text-left outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-(--focus) disabled:cursor-default"
+            >
               <CategoryGlyph name={pocket.categories.find((c) => c.id === b.categoryId)?.name ?? ''} className="size-7" />
               <span className="grid min-w-0">
-                <span className="truncate text-[16px] font-medium">{b.name}</span>
+                <span className="line-clamp-2 text-[16px] font-medium break-words lg:truncate">{b.name}</span>
                 <span className="truncate text-[12px] text-on-board-2">
                   {/* The phone has no Repeats column, so the day rides along here. */}
                   <span className="lg:hidden">
@@ -148,13 +160,18 @@ function ListView({ data, onEdit, onAdd }: { data: BillsPage; onEdit?: (b: Param
                   {pocket.categories.find((c) => c.id === b.categoryId)?.name}
                 </span>
               </span>
-            </span>
+            </button>
             <span className="caps hidden text-[12px] text-on-board-2 lg:block">{when(b)}</span>
-            <span className="text-right font-board text-[17px] font-semibold">
-              {b.amount !== null ? money(b.amount) : <span className="text-[13px] text-on-board-2">{t('varies')}</span>}
+            <span className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5 lg:contents">
+              <span className="min-w-[68px] text-right font-board text-[17px] font-semibold">
+                {b.amount !== null ? money(b.amount) : <span className="text-[13px] text-on-board-2">{t('varies')}</span>}
+              </span>
+              <span className="caps grid min-w-[60px] justify-items-end gap-1.5 text-right text-[12px] text-on-board-2">
+                {next(b)}
+                {isOwed(b.state) ? <PayButton bill={b} /> : b.state === 'paid' && <BillStatus state="paid" due={b.due!} today={data.today} />}
+              </span>
             </span>
-            <span className="caps text-right text-[12px] text-on-board-2">{next(b)}</span>
-          </button>
+          </div>
   )
 
   // No bills yet: one panel that says so and offers the first one, not a table header over zeros.
@@ -185,7 +202,7 @@ function ListView({ data, onEdit, onAdd }: { data: BillsPage; onEdit?: (b: Param
         <span className="font-board text-[32px] leading-none font-semibold">{money(perMonth)}</span>
         <dl className="grid gap-2 font-board text-[12px] font-semibold">
           <Fact label={t('aYear')} value={money(perYear)} />
-          <Fact label={t('toPayCycle')} value={money(toPay)} />
+          <Fact label={t('toPayThisCycle')} value={money(toPay)} />
         </dl>
         {/* The month's split by account is its own group, so it never reads as more totals. */}
         {(byAccount.length > 1 || (byAccount.length === 1 && byAccount[0][0] !== null)) && (
@@ -207,12 +224,12 @@ function ListView({ data, onEdit, onAdd }: { data: BillsPage; onEdit?: (b: Param
         )}
       </Tile>
 
-      <Board className="content-start lg:col-span-4 lg:col-start-1 lg:row-start-1 lg:p-5">
+      <Board className="@container content-start lg:col-span-4 lg:col-start-1 lg:row-start-1 lg:p-5">
         <div className={cn(listCols, 'caps pb-2.5 text-[12px] leading-4 text-on-board-2')}>
           <h2>{t('bills')}</h2>
           <span className="hidden lg:block">{t('repeats')}</span>
-          <span className="text-right">{t('amount')}</span>
-          <span className="text-right">{t('colNext')}</span>
+          <span className="text-right @max-[18rem]:hidden">{t('amount')}</span>
+          <span className="text-right @max-[18rem]:hidden">{t('colNext')}</span>
         </div>
         {active.map(row)}
         {ended.length > 0 && (
@@ -224,12 +241,15 @@ function ListView({ data, onEdit, onAdd }: { data: BillsPage; onEdit?: (b: Param
   )
 }
 
+/** The calendar on month `m`; this month needs no `m`. */
+const monthSearch = (m: string, today: string) => ({ view: 'calendar' as const, m: m === today.slice(0, 7) ? undefined : m })
+
 /** ‹ month › in the title row, as Subly's calendar has it; the month's name returns to this month. */
 function MonthNav({ month, today }: { month: string; today: string }) {
   const navigate = useNavigate({ from: Route.fullPath })
   const { t, month: monthLabel } = useT()
   const thisMonth = today.slice(0, 7)
-  const go = (m: string) => void navigate({ search: { view: 'calendar', m: m === thisMonth ? undefined : m } })
+  const go = (m: string) => void navigate({ search: monthSearch(m, today) })
   const arrow = 'grid size-11 place-items-center rounded-sm text-ink-2 transition-colors hover:bg-plate hover:text-ink lg:size-9'
   return (
     <div className="flex items-center justify-between gap-1">
@@ -257,8 +277,19 @@ function MonthNav({ month, today }: { month: string; today: string }) {
  * days outside the month shaded, today in a badge of the pocket's colour. Beside it, the month's total and
  * its biggest day, then the month's bills (or the picked day's) in a list panel.
  */
-function CalendarView({ data, onEdit, onAdd }: { data: BillsPage; onEdit?: (b: Parameters<typeof draftFrom>[0]) => void; onAdd: (date?: string) => void }) {
+function CalendarView({
+  data,
+  onEdit,
+  onAdd,
+  focusDay,
+}: {
+  data: BillsPage
+  onEdit?: (b: Parameters<typeof draftFrom>[0]) => void
+  onAdd: (date?: string) => void
+  focusDay: RefObject<string | null>
+}) {
   const shell = useShell()
+  const navigate = useNavigate({ from: Route.fullPath })
   const pocket = useActivePocket()
   const { t, day, month: monthLabel, names } = useT()
   const { money } = useMoney()
@@ -273,6 +304,41 @@ function CalendarView({ data, onEdit, onAdd }: { data: BillsPage; onEdit?: (b: P
   // Names come Monday first; turn them to start on the user's day.
   const weekdays = (list: string[]) => Array.from({ length: 7 }, (_, i) => list[(shell.user.weekStart + i + 6) % 7])
   const [long, short] = [weekdays(names.weekdaysLong), weekdays(names.weekdays)]
+  const last = iso(y, m, length)
+  // The month is one Tab stop, on today (or the 1st); arrows move within it, as in the date picker.
+  const [cursor, setCursor] = useState(() => focusDay.current ?? (data.today.slice(0, 7) === data.month ? data.today : first))
+  const gridRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!focusDay.current) return
+    gridRef.current?.querySelector<HTMLElement>(`[data-day="${focusDay.current}"]`)?.focus()
+    focusDay.current = null
+  }, [focusDay])
+
+  function onKey(e: KeyboardEvent<HTMLDivElement>) {
+    const days: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }
+    const col = cells.indexOf(cursor) % 7
+    const inMonth = (d: string) => (d < first ? first : d > last ? last : d)
+    const page = (n: number) => {
+      const [py, pm] = shiftMonth(data.month, n).split('-').map(Number)
+      return iso(py, pm, Math.min(Number(cursor.slice(8)), daysInMonth(py, pm)))
+    }
+    const next =
+      e.key in days
+        ? addDays(cursor, days[e.key])
+        : e.key === 'Home'
+          ? inMonth(addDays(cursor, -col))
+          : e.key === 'End'
+            ? inMonth(addDays(cursor, 6 - col))
+            : e.key === 'PageUp' || e.key === 'PageDown'
+              ? page(e.key === 'PageUp' ? -1 : 1)
+              : null
+    if (!next) return
+    e.preventDefault()
+    if (next.slice(0, 7) === data.month) return gridRef.current?.querySelector<HTMLElement>(`[data-day="${next}"]`)?.focus()
+    // Past the month's edge: show that month, whose grid then focuses the day.
+    focusDay.current = next
+    void navigate({ search: monthSearch(next.slice(0, 7), data.today) })
+  }
 
   const onDay = new Map<string, Bill[]>()
   for (const b of data.monthBills) onDay.set(b.due!, [...(onDay.get(b.due!) ?? []), b])
@@ -286,8 +352,10 @@ function CalendarView({ data, onEdit, onAdd }: { data: BillsPage; onEdit?: (b: P
   return (
     <div className={boardGrid}>
       <div
+        ref={gridRef}
         role="group"
         aria-label={monthLabel(data.month)}
+        onKeyDown={onKey}
         className="grid grid-cols-7 gap-px overflow-hidden rounded-lg border border-board-line bg-board-line lg:col-span-4"
       >
         {long.map((name, i) => (
@@ -306,6 +374,8 @@ function CalendarView({ data, onEdit, onAdd }: { data: BillsPage; onEdit?: (b: P
             today={d === data.today}
             payday={d === payday ? (pocket.kind === 'personal' ? t('payday') : t('cycleStartShort')) : undefined}
             picked={d === picked}
+            tabIndex={d === cursor ? 0 : -1}
+            onFocus={() => setCursor(d)}
             bills={d.slice(0, 7) === data.month ? (onDay.get(d) ?? []) : []}
             onPick={() => setPicked(picked === d ? null : d)}
           />
@@ -314,20 +384,23 @@ function CalendarView({ data, onEdit, onAdd }: { data: BillsPage; onEdit?: (b: P
 
       {/* The month's figures and its bills stack beside the grid, each as tall as its content. */}
       <div className="grid content-start gap-3 lg:col-span-2 lg:gap-4">
-        <Tile title={t('billsInMonth', { month: monthLabel(data.month) })} aside={data.monthBills.length === 1 ? t('billOne') : t('billCount', { n: data.monthBills.length })}>
-          <Figure text={money(total)} className="text-[30px]" />
-          {total > 0 && (
-            <span aria-hidden className="flex h-1 bg-board-line">
-              <span className="bg-ink" style={{ width: `${(paid / total) * 100}%` }} />
-              <span className="set-aside text-on-board-2" style={{ width: `${(toPay / total) * 100}%` }} />
-            </span>
-          )}
-          <dl className="grid gap-2 text-[13px]">
-            <Fact label={t('paidLabel')} value={money(paid)} />
-            <Fact label={t('toPay')} value={money(toPay)} />
-            <Fact label={t('biggestDay')} value={biggest && biggest.sum > 0 ? `${day(biggest.d)} · ${money(biggest.sum)}` : '—'} />
-          </dl>
-        </Tile>
+        {/* With no bills this month its figures would all be zero; the list below says so instead. */}
+        {data.monthBills.length > 0 && (
+          <Tile title={t('billsInMonth', { month: monthLabel(data.month) })} aside={data.monthBills.length === 1 ? t('billOne') : t('billCount', { n: data.monthBills.length })}>
+            <Figure text={money(total)} className="text-[30px]" />
+            {total > 0 && (
+              <span aria-hidden className="flex h-1 bg-board-line">
+                <span className="bg-ink" style={{ width: `${(paid / total) * 100}%` }} />
+                <span className="set-aside text-on-board-2" style={{ width: `${(toPay / total) * 100}%` }} />
+              </span>
+            )}
+            <dl className="grid gap-2 text-[13px]">
+              <Fact label={t('paidLabel')} value={money(paid)} />
+              <Fact label={t('toPay')} value={money(toPay)} />
+              <Fact label={t('biggestDay')} value={biggest && biggest.sum > 0 ? `${day(biggest.d)} · ${money(biggest.sum)}` : '—'} />
+            </dl>
+          </Tile>
+        )}
 
         <div className="board grid rounded-lg">
           <div className="flex items-center justify-between gap-3 border-b border-board-line px-4 py-3">
@@ -382,6 +455,8 @@ function DayCell({
   picked,
   bills,
   onPick,
+  tabIndex,
+  onFocus,
   className,
 }: {
   date: string
@@ -392,14 +467,14 @@ function DayCell({
   picked: boolean
   bills: Bill[]
   onPick: () => void
+  tabIndex: number
+  onFocus: () => void
   className?: string
 }) {
   const { t, day } = useT()
   const color = useCategoryColor()
   const pocket = useActivePocket()
-  const { money } = useMoney()
-  // Cells are tight, so their amounts drop the currency sign.
-  const bare = (n: number) => money(n, { symbol: false })
+  const { money, compact } = useMoney()
   const owed = bills.filter((b) => isOwed(b.state)).reduce((s, b) => s + worth(b), 0)
   const late = bills.some((b) => b.state === 'late')
   const tone = (b: Bill) => (b.state === 'late' ? 'text-over-text' : b.state === 'paid' || b.state === 'skipped' ? 'text-on-board-2' : '')
@@ -408,12 +483,17 @@ function DayCell({
   return (
     <button
       type="button"
+      data-day={date}
+      tabIndex={tabIndex}
+      onFocus={onFocus}
       aria-pressed={picked}
+      aria-current={today ? 'date' : undefined}
       disabled={!inMonth}
       onClick={onPick}
       // The phone shows a bill's state only as a coloured mark, so the label says it in words.
       aria-label={[
         day(date, true),
+        today ? t('today') : null,
         payday && inMonth ? payday : null,
         ...bills.map((b) => {
           const state = b.state === 'late' ? t('billLateShort') : b.state === 'paid' ? t('billPaid') : b.state === 'skipped' ? t('billSkipped') : null
@@ -423,7 +503,8 @@ function DayCell({
         .filter(Boolean)
         .join(', ')}
       className={cn(
-        'relative grid min-h-[56px] content-start justify-items-center gap-1 p-1.5 text-left transition-colors lg:min-h-28 lg:justify-items-start lg:p-2.5',
+        // The focus ring sits inside the cell, where the neighbouring cells cannot cover it.
+        'relative grid min-h-[56px] content-start justify-items-center gap-1 p-1.5 text-left transition-colors focus-visible:-outline-offset-2 lg:min-h-28 lg:justify-items-start lg:p-2.5',
         // Days outside the month are shaded, as Subly does; today's date sits in a badge of the pocket's colour.
         inMonth ? 'bg-board enabled:hover:bg-plate/60' : 'bg-plate',
         picked && 'ring-1 ring-ink ring-inset',
@@ -434,17 +515,22 @@ function DayCell({
         <span
           className={cn(
             'font-board text-[12px] lg:text-[13px]',
-            !inMonth ? 'text-ink-3' : today ? 'rounded-[5px] bg-sign px-1.5 py-0.5 font-semibold text-sign-ink' : 'text-ink-2',
+            // Forced colours drop the badge's fill, so an outline keeps today marked.
+            !inMonth
+              ? 'text-ink-3'
+              : today
+                ? 'rounded-[5px] bg-sign px-1.5 py-0.5 font-semibold text-sign-ink forced-colors:outline'
+                : cn('text-ink-2', payday && 'max-lg:font-semibold max-lg:text-ink'),
           )}
         >
           {Number(date.slice(8))}
         </span>
         {payday && inMonth && <span className="caps hidden text-[11px] text-ink-2 lg:inline">{payday}</span>}
       </span>
-      {/* The phone has no room for the word: payday is a short accent line under the date, like the active tab's. */}
+      {/* The phone has no room for the word: payday's date turns ink and bold over a short accent line, like the active tab's. */}
       {payday && inMonth && <span aria-hidden className="-mt-0.5 h-0.5 w-3.5 rounded-full bg-sign lg:hidden" />}
 
-      {/* Phone: a mark per bill and what is still owed that day. */}
+      {/* Phone: a mark per bill and what is still owed that day. A late bill's mark is a red ring, so it reads without colour. */}
       {bills.length > 0 && (
         <span className="grid justify-items-center gap-0.5 lg:hidden">
           <span className="flex gap-0.5">
@@ -452,13 +538,16 @@ function DayCell({
               <i
                 key={b.id}
                 aria-hidden
-                className={cn('size-1.5', b.state === 'late' && 'bg-over', b.state === 'paid' || b.state === 'skipped' ? 'bg-on-board-2/50' : '')}
+                className={cn('size-1.5', b.state === 'late' && 'rounded-full border-[1.5px] border-over', b.state === 'paid' || b.state === 'skipped' ? 'bg-on-board-2/50' : '')}
                 style={b.state === 'late' || b.state === 'paid' || b.state === 'skipped' ? undefined : { background: color(cat(b)) }}
               />
             ))}
           </span>
           {owed > 0 && (
-            <span className={cn('font-board text-[11px] font-semibold', late ? 'text-over-text' : 'text-on-board-2')}>{bare(owed)}</span>
+            // Compact (฿13k) to fit the cell; a letter sign (CHF) wraps above its figure instead of spilling out.
+            <span className={cn('text-center font-board text-[11px] leading-tight font-semibold', late ? 'text-over-text' : 'text-on-board-2')}>
+              {compact(owed).replace(/\s/g, ' ')}
+            </span>
           )}
         </span>
       )}
@@ -484,7 +573,7 @@ function DayCell({
             <span className="truncate">{b.name}</span>
             <span className="col-start-2 font-board text-[11px] font-semibold">
               {b.amount === null && b.state !== 'paid' ? '~' : ''}
-              {bare(worth(b))}
+              {money(worth(b))}
               {b.state === 'paid' ? ' ✓' : ''}
             </span>
           </span>

@@ -66,10 +66,22 @@ export function useReturnFocus({
     },
     onCloseAutoFocus: (e: Event) => {
       onCloseAutoFocus?.(e)
+      if (e.defaultPrevented) return
       const el = opener.current
-      if (e.defaultPrevented || !el?.isConnected || el === document.body) return
+      if (el?.isConnected && el !== document.body) {
+        e.preventDefault()
+        return el.focus()
+      }
+      // The opener left the page (a first bill replaced the empty state; a row was deleted): land on the page's title.
+      const title = document.querySelector<HTMLElement>("main h1")
+      const target = title ?? document.querySelector<HTMLElement>("main :is(a[href], button:enabled, input, [tabindex='0'])")
+      if (!target) return
       e.preventDefault()
-      el.focus()
+      if (target === title && !title.hasAttribute("tabindex")) {
+        title.tabIndex = -1
+        title.addEventListener("blur", () => title.removeAttribute("tabindex"), { once: true })
+      }
+      target.focus()
     },
   }
 }
@@ -92,7 +104,7 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg bg-ground p-6 dark:border dark:border-rule-strong shadow-[0_24px_48px_-16px_rgb(0_0_0/0.45)] duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
+          "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg bg-ground p-6 dark:border dark:border-rule-strong forced-colors:border shadow-[0_24px_48px_-16px_rgb(0_0_0/0.45)] duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
           className
         )}
         {...props}

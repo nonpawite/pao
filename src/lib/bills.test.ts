@@ -80,6 +80,15 @@ test('the next due date is on or after today, or the first due date when that is
   assert.equal(nextDue(every('week', 2, '2026-12-01'), '2026-10-18'), '2026-12-01')
 })
 
+test('once the due date is paid or skipped, the next due date is the one after it', () => {
+  const paid = entry({ billId: 'b1', billFor: '2026-10-15', occurredOn: '2026-10-15' })
+  assert.equal(billStates([bill()], [], cycle, '2026-10-15')[0].next, '2026-10-15')
+  assert.equal(billStates([bill()], [paid], cycle, '2026-10-15')[0].next, '2026-11-15')
+  // Paid ahead of its due date, too.
+  assert.equal(billStates([bill()], [paid], cycle, '2026-10-12')[0].next, '2026-11-15')
+  assert.equal(billStates([bill({ skippedOn: '2026-10-15' })], [], cycle, '2026-10-15')[0].next, '2026-11-15')
+})
+
 test('a weekly bill gives one row per due date, each with its own state', () => {
   const weekly = bill({ ...every('week', 1, '2026-09-01'), amount: 20000 })
   const paid = entry({ billId: 'b1', billFor: '2026-09-29', occurredOn: '2026-09-29', amount: 20000 })

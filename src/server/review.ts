@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 
-import { addDays, cycleFor, dayStrip } from '#/lib/budget'
+import { addDays, cycleFor, dayStrip, rangeFacts } from '#/lib/budget'
 import type { Cycle } from '#/lib/budget'
 import { activePocket, pocketCategories, pocketEntries, requireUser, todayISO } from './session'
 import type { PocketEntry } from './session'
@@ -47,9 +47,11 @@ async function load(n: number) {
 export const getReview = createServerFn({ method: 'GET' })
   .validator(z.object({ range: z.enum(['cycle', 'last3', 'year']) }))
   .handler(async ({ data }) => {
-    const { p, cycles, cats, rows, per } = await load(13)
+    const { p, today, cycles, cats, rows, per } = await load(13)
     const idx = data.range === 'cycle' ? [0] : data.range === 'last3' ? [1, 2, 3] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     const sum = (ids: number[], f: (i: number) => number) => ids.reduce((s, i) => s + f(i), 0)
+    // Cycles before the first entry are no data, not zero: averages count only cycles that have entries.
+    const withData = idx.filter((i) => per[i].count)
     const spent = sum(idx, (i) => per[i].spent)
     const earned = sum(idx, (i) => per[i].earned)
 
@@ -63,7 +65,8 @@ export const getReview = createServerFn({ method: 'GET' })
           .filter((r) => r.kind === 'expense' && r.occurredOn >= prev.start && r.occurredOn <= cutoff)
           .reduce((s, r) => s + r.amount, 0)
       }
-    } else if (data.range === 'last3' && [4, 5, 6].some((i) => per[i].count)) {
+    } else if (data.range === 'last3' && [4, 5, 6].every((i) => per[i].count)) {
+      // Only a full earlier window compares: one with a cycle of no entries would read as spending more.
       compare = sum([4, 5, 6], (i) => per[i].spent)
     }
 
@@ -72,7 +75,7 @@ export const getReview = createServerFn({ method: 'GET' })
     const categories = cats
       .map((c) => {
         // Averages over several cycles round to whole units.
-        const value = Math.round(sum(idx, (i) => per[i].byCategory.get(c.id) ?? 0) / idx.length / 100) * 100
+        const value = Math.round(sum(idx, (i) => per[i].byCategory.get(c.id) ?? 0) / Math.max(1, withData.length) / 100) * 100
         const average = avgCycles.length
           ? Math.round(sum(avgCycles, (i) => per[i].byCategory.get(c.id) ?? 0) / avgCycles.length / 100) * 100
           : null
@@ -89,12 +92,17 @@ export const getReview = createServerFn({ method: 'GET' })
 
     const first = cycles[idx[idx.length - 1]]
     const last = cycles[idx[0]]
-    const catIds = new Set(cats.map((c) => c.id))
-    const entries = rows
-      .filter((r) => r.kind === 'expense' && r.categoryId && catIds.has(r.categoryId) && r.occurredOn >= first.start && r.occurredOn <= last.end)
-      .reverse()
-      .slice(0, 400)
-      .map((r) => ({ id: r.id, categoryId: r.categoryId!, amount: r.amount, note: r.note, occurredOn: r.occurredOn, userName: r.userName }))
+    // Days count from the oldest cycle with entries to today or the range's end.
+    const since = withData.length ? cycles[withData[withData.length - 1]].start : first.start
+    const until = data.range === 'cycle' ? today : last.end
+    const catName = new Map(cats.map((c) => [c.id, c.name]))
+    const facts = rangeFacts(
+      rows
+        .filter((r) => r.kind === 'expense' && r.categoryId && catName.has(r.categoryId) && r.occurredOn >= first.start && r.occurredOn <= last.end)
+        .map((r) => ({ amount: r.amount, occurredOn: r.occurredOn, label: r.note || catName.get(r.categoryId!)! })),
+      since,
+      until,
+    )
 
     // Running total per day for this cycle so far and the whole last cycle, against this cycle's plan.
     let burn: { current: number[]; previous: number[] | null; plan: number | null } | null = null
@@ -127,7 +135,7 @@ export const getReview = createServerFn({ method: 'GET' })
       compare,
       history: [5, 4, 3, 2, 1, 0].map((i) => ({ start: cycles[i].start, spent: per[i].spent, current: i === 0, hasData: per[i].count > 0 })),
       categories,
-      entries,
+      facts: facts && { ...facts, avgPerDay: Math.round(spent / facts.days / 100) * 100 },
     }
   })
 
@@ -158,7 +166,7 @@ export const getRecap = createServerFn({ method: 'GET' }).handler(async () => {
 
   const best = cats
     .filter((c) => c.limitType === 'cycle' && c.limitAmount > 0)
-    .map((c) => ({ id: c.id, name: c.name, ratio: (per[1].byCategory.get(c.id) ?? 0) / c.limitAmount }))
+    .map((c) => ({ id: c.id, name: c.name, spent: per[1].byCategory.get(c.id) ?? 0, limit: c.limitAmount, ratio: (per[1].byCategory.get(c.id) ?? 0) / c.limitAmount }))
     .filter((c) => c.ratio <= 1)
     .sort((a, b) => a.ratio - b.ratio)[0]
 
@@ -175,7 +183,7 @@ export const getRecap = createServerFn({ method: 'GET' }).handler(async () => {
     keptDelta: keptBefore === null ? null : kept - keptBefore,
     top,
     daily,
-    best: best ? { name: best.name, pct: Math.round(best.ratio * 100) } : null,
+    best: best ? { name: best.name, pct: Math.round(best.ratio * 100), spent: best.spent, limit: best.limit } : null,
     limits: cats
       .filter((c) => c.limitType !== 'none')
       .map((c) => ({ id: c.id, name: c.name, limitType: c.limitType, limit: c.limitAmount })),

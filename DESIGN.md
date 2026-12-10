@@ -19,8 +19,8 @@ colors:
   over-text: "#c42b2e"
   mark: "#8a8b86"
   series: "#3a3c40"
-  series-hi: "#9a9ca0"
-  chart-muted: "#9a9ca0"
+  series-hi: "#8f9195"
+  chart-muted: "#8f9195"
   cat-1: "#3986e4"
   cat-2: "#ca488f"
   cat-3: "#da7134"
@@ -91,7 +91,7 @@ typography:
     fontFamily: "Geist Figures, IBM Plex Sans Thai, Anuphan Variable, -apple-system, Sukhumvit Set, Segoe UI, sans-serif"
     fontSize: "20px"
     fontWeight: 600
-  keypad-figure:
+  operator-figure:
     fontFamily: "Geist, IBM Plex Sans Thai, Anuphan Variable, sans-serif"
     fontSize: "24px"
     fontWeight: 600
@@ -191,12 +191,12 @@ components:
     textColor: "{colors.ground}"
     rounded: "{rounded.control}"
     padding: "6px 12px"
-  keypad-key:
+  operator-key:
     backgroundColor: "{colors.plate}"
     textColor: "{colors.ink}"
     rounded: "{rounded.control}"
-    height: "48px"
-    typography: "{typography.row-figure}"
+    height: "44px"
+    typography: "{typography.operator-figure}"
   flap-tile:
     backgroundColor: "{colors.plate}"
     textColor: "{colors.ink}"
@@ -240,7 +240,7 @@ A near-neutral, very slightly warm greyscale carries the whole interface; colour
 ### Neutral
 - **Soft Page** (`ground`): the page behind everything, and the dialog surface.
 - **White Panel** (`board`): panels, sidebar, tab bar, popovers, inputs.
-- **Plate** (`plate`): wells, segmented tracks, keypad keys, flap tiles, hover rows, the avatar disc, future day-strip cells.
+- **Plate** (`plate`): wells, segmented tracks, operator keys, flap tiles, hover rows, the avatar disc, future day-strip cells.
 - **Ink** (`ink`): primary text, primary buttons, selected chips, the active pocket tab's outline, the focus ring, spent bars on the cycle panel.
 - **Ink 2** (`ink-2`): labels, secondary lines, inactive nav, category pictograms.
 - **Ink 3** (`ink-3`): the quietest marks: the caret beside the pocket switch, scrollbar thumb, the set-aside hatch.
@@ -305,7 +305,7 @@ Flat at rest. Depth comes from tone (soft page under white panels, plate wells i
 
 ## Shapes
 
-Small, even corners everywhere. Controls (buttons, inputs, pills, menus, segmented tracks, keypad keys) are 6px; panels are 8px, dialogs included; flap tiles are 3px; small marks (day-strip cells, keyboard hints) are 2px. Only the avatar, status dots and the tab underline are fully round. Pocket chips are sharp 8px squares. Borders are 1px; the only heavier strokes are the 2px dashed outline on an empty "add pocket" tile and the accent outlines on the calendar.
+Small, even corners everywhere. Controls (buttons, inputs, pills, menus, segmented tracks, operator keys) are 6px; panels are 8px, dialogs included; flap tiles are 3px; small marks (day-strip cells, keyboard hints) are 2px. Only the avatar, status dots and the tab underline are fully round. Pocket chips are sharp 8px squares. Borders are 1px; the only heavier strokes are the 2px dashed outline on an empty "add pocket" tile and the accent outlines on the calendar.
 
 The set-aside pattern, a 135° hatch of 2px lines in the current text colour, marks money held for unpaid bills inside limit bars.
 
@@ -357,18 +357,18 @@ The colour mode uses it twice: a System / Light / Dark row in Settings, and on t
 A new member's first page. One column of Groups (Pocket, Categories, Accounts) with the ink Finish at the foot, and beside it on desktop (above it on the phone) a live preview of their Today board: the first per-day limit leads in flap tiles as on Today, then the chosen categories with their limits. Suggested names are one-tap outline chips (25% ink border, bold plus); a tapped chip becomes a ruled row, and a category row opens its limit controls in place, one at a time.
 
 ### Status and Limit Bars
-- **Status:** a 6px round dot and a word (On pace, Too fast, Over, No limit) in the label style. "Too fast" replaced "Ahead", which read as good news.
+- **Status:** a 6px round dot and a word (On pace, Too fast, Over, No limit) in the label style. Below 380px the word is read out only, so the mark takes a shape per state: a dot for On pace, an 8px amber ring for Too fast, an 8px red square for Over. "Too fast" replaced "Ahead", which read as good news.
 - **Limit bar:** a 4px bar on a hairline track with a 1px pace tick. On pace fills neutral mark grey; ahead fills amber; over dims the spent part to 40% red and shows the overage as its own solid red segment. Money set aside for bills is hatched after the spent part.
 - **Day strip:** one 8px cell per day of the cycle, 3px apart, 2px corners: muted green (55%) for days within the limit, red (80%) for days over, plate for days to come, and today as a 1.5px inset ring in the pocket accent.
-- **Category calendar:** a per-day limit's cycle as a month grid in the user's week order (Settings: week starts on). Days within the limit are a 15% green tint with the number in ok-text, days over a 15% red tint with the number in over-text (each also says so to screen readers), days to come plate, today a 2px inset accent ring. A tint with its text shade, like a status word, so the grid never outshouts the hero.
+- **Category calendar:** a per-day limit's cycle as a month grid in the user's week order (Settings: week starts on). Days within the limit are a 10% green tint with the number in ok-text, days over a 10% red tint with the number in over-text (10%, not more, so the number keeps 4.5:1 on the tint) (each also says so to screen readers), days to come plate, today a 2px inset accent ring. A tint with its text shade, like a status word, so the grid never outshouts the hero.
 
 ### Split-Flap Figure (signature)
 One plate tile per character, 0.84em × 1.2em, 3px corners, with a 1px panel-colour line across the middle. The currency sign and separators sit in narrower tiles; the currency sign is ink-2 and smaller. Tiles flip in from -86° on the X axis over 280ms (`cubic-bezier(0.2, 0.7, 0.3, 1)`), staggered 34ms left to right from the first tile that changed (so a typed digit flips at once), and a tile remounts and flips only when its character changes. A deleted character's tile flips away (to 86°, fading) on the same curve in 140ms instead of vanishing, folding its width as it goes so the figure slides over; quick deletes keep their tiles in order. An empty typed amount shows dimmed tiles. Reduced motion removes the flip, and with it the dialog zoom, overlay fade and recap slide.
 
 **Currency symbols.** The hero shows the amount exactly as the money module formats it for the pocket's currency and the member's language, so the sign is whatever the platform gives: ฿, $, ¥, €, US$, CHF. The whole sign sits in one tile, however many characters it has. That tile is as narrow as $ (0.62em) and widens with each letter; its glyph is ink-2 at 0.56em, so a three-letter code never outweighs the digits. A space between a code and the digits (CHF 1,234) is an untiled gap. Currencies without minor units, like JPY, get no decimal tiles. When a wide sign or a long figure would overflow the hero board, the whole figure scales down to the board's width (the board is a CSS container); it never wraps, truncates or drops the sign. The typed amount takes the pocket's symbol from the money module and puts it first.
 
-### Keypad and Entry Tape
-The add sheet on phone is a 3-column keypad of plate keys (48px tall, Geist 600 at 24px, 6px gap). Batch entry collects lines on a tape: hairline-ruled rows, each led by an 8px square in its category colour, the open row filled plate.
+### Operator Row and Entry Tape
+The add sheet on phone types the amount on the OS numeric keyboard (`inputmode="decimal"`), with no keypad of its own. While the amount is focused, one row of five plate keys (+ − × ÷ =) sits under the Add button, pinned above the keyboard: 44px tall, Geist 600 at 24px, 6px gap, each named for screen readers. An operator swaps one just typed; = puts the worked-out sum in the field. Tapping a key keeps the amount focused, so the keyboard stays up. Batch entry collects lines on a tape: hairline-ruled rows, each led by an 8px square in its category colour, the open row filled plate.
 
 ### Category Pictogram
 A Phosphor outline pictogram picked from the category name, in ink-2, with no tile or fill behind it; a category with no match shows its initial in the figure face.
@@ -414,5 +414,6 @@ Phosphor icons. Navigation, pictograms and status icons use the regular weight a
 - **Don't** hardcode a currency sign or split one across tiles; take the sign from the money module and give it one tile.
 - **Don't** cast shadows on resting panels, rows or buttons.
 - **Don't** colour a bar amber or red unless its limit needs attention, and don't use blue for a one-series chart.
+- **Don't** colour income green; income is ink with a + sign, since green means on pace.
 - **Don't** use Geist Mono or any monospaced face for money.
 - **Don't** use dark boards, yellow wayfinding or the previous departure-board vocabulary.

@@ -123,12 +123,8 @@ export function billStates<B extends Bill>(bills: B[], entries: Paying[], cycle:
     const name = b.name.trim().toLowerCase()
     const paused = !!b.pausedOn
     const after = (x: ISODate) => (b.resumedOn && b.resumedOn > x ? b.resumedOn : x)
-    const next = paused ? null : nextDue(b, after(today))
-    const flags = { paused, ended: !paused && !next, trialDaysLeft: b.trial && today < b.firstDue ? diffDays(today, b.firstDue) : null, next }
     const end = b.pausedOn && addDays(b.pausedOn, -1) < cycle.end ? addDays(b.pausedOn, -1) : cycle.end
-    const dues = duesBetween(b, after(cycle.start), end)
-    if (!dues.length) return [{ ...b, ...flags, due: null, state: null, lastPaid, paidAmount: null, setAside: 0 }]
-    return dues.map((due) => {
+    const rows = duesBetween(b, after(cycle.start), end).map((due) => {
       let paidBy = linked.find((e) => e.billFor === due)
       if (!paidBy) {
         paidBy = entries.find(
@@ -142,8 +138,14 @@ export function billStates<B extends Bill>(bills: B[], entries: Paying[], cycle:
         if (paidBy) used.add(paidBy.id)
       }
       const state: BillState = paidBy ? 'paid' : b.skippedOn === due ? 'skipped' : due < today ? 'late' : due === today ? 'today' : 'soon'
-      return { ...b, ...flags, due, state, lastPaid, paidAmount: paidBy?.amount ?? null, setAside: isOwed(state) ? (b.amount ?? lastPaid ?? 0) : 0 }
+      return { due, state, paidAmount: paidBy?.amount ?? null, setAside: isOwed(state) ? (b.amount ?? lastPaid ?? 0) : 0 }
     })
+    // A due date already paid or skipped is done, so Next moves on to the one after it.
+    let next = paused ? null : nextDue(b, after(today))
+    while (next && rows.some((r) => r.due === next && !isOwed(r.state))) next = nextDue(b, addDays(next, 1))
+    const flags = { paused, ended: !paused && !next, trialDaysLeft: b.trial && today < b.firstDue ? diffDays(today, b.firstDue) : null, next }
+    if (!rows.length) return [{ ...b, ...flags, due: null, state: null, lastPaid, paidAmount: null, setAside: 0 }]
+    return rows.map((r) => ({ ...b, ...flags, lastPaid, ...r }))
   })
 }
 
