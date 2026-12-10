@@ -71,12 +71,13 @@ export function AddEntryProvider({ children }: { children: ReactNode }) {
     <AddContext.Provider value={{ open, edit: (edit) => show({ edit }), pay: (bill) => show({ bill }) }}>
       {children}
       {/* autoFocus: focus moves into the sheet as it opens, not left on the + behind the overlay. */}
-      <Drawer open={sheet} onOpenChange={setSheet} autoFocus>
+      {/* repositionInputs off: aboveKeyboard places the sheet instead. */}
+      <Drawer open={sheet} onOpenChange={setSheet} autoFocus repositionInputs={false}>
         {/* The amount takes focus as the sheet opens, so the phone's number keyboard is already up. */}
-        <DrawerContent onOpenAutoFocus={focusAmount} className="pb-[max(12px,env(safe-area-inset-bottom))]">
+        <DrawerContent ref={aboveKeyboard} onOpenAutoFocus={focusAmount} className="pb-[max(12px,env(safe-area-inset-bottom))]">
           <DrawerTitle className="sr-only">{t('newExpense')}</DrawerTitle>
           <DrawerDescription className="sr-only">{t('amountHint')}</DrawerDescription>
-          <div className="overflow-y-auto px-4 pt-2">
+          <div data-sheet-scroll className="overflow-y-auto px-4 pt-2">
             <AddEntryForm phone {...target} draft={draft.current} onDraft={keepDraft} onClose={() => setSheet(false)} />
           </div>
         </DrawerContent>
@@ -96,6 +97,43 @@ export function AddEntryProvider({ children }: { children: ReactNode }) {
       </Dialog>
     </AddContext.Provider>
   )
+}
+
+/**
+ * Keeps the phone sheet inside the part of the screen the keyboard leaves, with the focused field in view.
+ * Vaul lifts the sheet by the keyboard's height, but iOS also pans the page to the field, so the sheet rose
+ * twice: its top went off screen and a gap opened above the keyboard. The visual viewport covers both.
+ */
+const aboveKeyboard = (sheet: HTMLDivElement | null) => {
+  const vv = window.visualViewport
+  if (!sheet || !vv) return
+  let frame = 0
+  const fit = () => {
+    cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(() => {
+      sheet.style.bottom = `${Math.max(0, window.innerHeight - vv.offsetTop - vv.height)}px`
+      sheet.style.maxHeight = `${vv.height * 0.94}px`
+      const field = document.activeElement
+      const scroller = sheet.querySelector<HTMLElement>('[data-sheet-scroll]')
+      if (!(field instanceof HTMLInputElement) || !scroller?.contains(field)) return
+      // The amount's input is invisible, so bring its whole board up, clear of the pinned Add below it.
+      const box = (field.closest('.board') ?? field).getBoundingClientRect()
+      const top = scroller.getBoundingClientRect().top
+      const pinned = scroller.querySelector('[data-pinned]')?.getBoundingClientRect().top ?? scroller.getBoundingClientRect().bottom
+      if (box.bottom > pinned - 24) scroller.scrollTop += box.bottom - pinned + 24
+      else if (box.top < top) scroller.scrollTop -= top - box.top + 8
+    })
+  }
+  vv.addEventListener('resize', fit)
+  vv.addEventListener('scroll', fit)
+  sheet.addEventListener('focusin', fit)
+  fit()
+  return () => {
+    cancelAnimationFrame(frame)
+    vv.removeEventListener('resize', fit)
+    vv.removeEventListener('scroll', fit)
+    sheet.removeEventListener('focusin', fit)
+  }
 }
 
 const focusAmount = (e: Event) => {
@@ -750,6 +788,7 @@ export function AddEntryForm({
 
         {/* On the phone sheet Add and the operator row stay pinned above the keyboard while the options scroll. */}
         <div
+          data-pinned={phone || undefined}
           className={cn(
             'grid gap-2',
             // The fade tells you the options continue under the pinned Add.
