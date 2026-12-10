@@ -202,7 +202,8 @@ export function AddEntryForm({
   const [keep, setKeep] = useState(readKeep)
   const [opened, setOpened] = useState<string | null>(null)
   const [editing, setEditing] = useState<DayEntry | null>(null)
-  const [tape, setTape] = useState<{ key: string; rows: DayEntry[] } | null>(null)
+  // rows null: the day's lines failed to load.
+  const [tape, setTape] = useState<{ key: string; rows: DayEntry[] | null } | null>(null)
   const [version, setVersion] = useState(0)
   const [scrolled, setScrolled] = useState(false)
   const [amountFocus, setAmountFocus] = useState(false)
@@ -250,13 +251,14 @@ export function AddEntryForm({
     let live = true
     getDayEntries({ data: { pocketId: pocket.id, date } }).then(
       (rows) => live && setTape({ key: tapeKey, rows }),
-      () => {},
+      () => live && setTape({ key: tapeKey, rows: null }),
     )
     return () => {
       live = false
     }
   }, [tapeKey, version])
   const rows = tape?.key === tapeKey ? tape.rows : null
+  const tapeFailed = tape?.key === tapeKey && !tape.rows
 
   useEffect(() => {
     setEditing(null)
@@ -511,8 +513,18 @@ export function AddEntryForm({
           {rows && <span className="shrink-0">· {rows.length === 1 ? t('lineOne') : t('lineCount', { n: rows.length })}</span>}
           <CaretDown weight="bold" className={cn('size-3 shrink-0 transition-transform motion-reduce:transition-none', batch && 'rotate-180')} />
         </span>
-        <span className={cn('shrink-0 font-board text-[17px] font-semibold', !spent && 'text-ink-2')}>{money(spent)}</span>
+        {/* A failed load is not a ฿0 day. */}
+        {!tapeFailed && <span className={cn('shrink-0 font-board text-[17px] font-semibold', !spent && 'text-ink-2')}>{money(spent)}</span>}
       </button>
+
+      {tapeFailed && (
+        <div role="alert" className="flex items-center justify-between gap-3 border-b border-rule py-2">
+          <span className="text-[13px] text-ink-2">{t('tapeFailed')}</span>
+          <Button type="button" size={phone ? 'default' : 'sm'} onClick={() => setVersion((v) => v + 1)}>
+            {t('tryAgain')}
+          </Button>
+        </div>
+      )}
 
       {batch && (
         <div className="grid gap-2.5 border-b border-rule py-3">
@@ -585,7 +597,7 @@ export function AddEntryForm({
                     <span className="truncate text-[15px] font-medium">{r.note || name}</span>
                     {meta && <span className="truncate text-[12px] text-ink-2">{meta}</span>}
                   </span>
-                  <span className={cn('font-board text-[16px] font-semibold', r.kind === 'income' && 'text-ok-text')}>
+                  <span className="font-board text-[16px] font-semibold">
                     {money(r.amount, { sign: r.kind === 'income' })}
                   </span>
                 </button>

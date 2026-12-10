@@ -469,7 +469,7 @@ export function CycleBars({ bars, cycle, className }: { bars: Bar[]; cycle: { da
                 style={{ height: `${Math.max(1.5, (b.spent / max) * 100)}%` }}
               />
             </div>
-            <span className={cn('caps border-t-2 border-board-line pt-1.5 text-[11px] text-on-board-2', b.current && 'text-on-board')}>
+            <span className={cn('caps border-t-2 border-board-line pt-1.5 text-[11px] whitespace-nowrap text-on-board-2', b.current && 'text-on-board')}>
               {b.current ? t('dayShort', { n: cycle.dayIndex }) : monthOf(b.start)}
             </span>
           </div>

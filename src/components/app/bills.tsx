@@ -152,7 +152,14 @@ export function BillRows({ bills, today, onEdit }: { bills: Bill[]; today: strin
       </div>
 
       <Dialog open={!!picked} onOpenChange={(o) => !o && setPicked(null)}>
-        <DialogContent className="max-w-sm">
+        {/* Focus on the dialog itself, so Skip this cycle is not the one selected. */}
+        <DialogContent
+          className="max-w-sm"
+          onOpenAutoFocus={(e) => {
+            e.preventDefault()
+            ;(e.currentTarget as HTMLElement).focus()
+          }}
+        >
           <DialogTitle>{picked?.name}</DialogTitle>
           <DialogDescription>
             {picked && `${picked.amount !== null ? money(picked.amount) : t('varies')} · ${t('dueOn', { date: day(picked.due!) })}`}

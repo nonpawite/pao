@@ -148,7 +148,7 @@ function Recap() {
       key: 'next',
       body: (
         <>
-          <Statement>{t('nextCycleLimits')}</Statement>
+          <Statement>{t('cycleLimits')}</Statement>
           <ul className="grid gap-2 text-[17px]">
             {data.limits.map((l) => (
               <li key={l.id} className="flex justify-between border-b border-board-line pb-2">
@@ -157,7 +157,8 @@ function Recap() {
               </li>
             ))}
           </ul>
-          <div className="relative z-10 grid gap-2 pt-4">
+          {/* Side by side, so the tallest card (this one) sets a shorter panel for every card. */}
+          <div className="relative z-10 grid grid-cols-2 gap-2 pt-4">
             <Button asChild size="lg">
               <Link ref={keep} to="/">
                 {t('keepLimits')}
@@ -187,7 +188,7 @@ function Recap() {
   return (
     <main className="mx-auto grid w-full max-w-[520px] px-4 pt-[max(12px,env(safe-area-inset-top))] pb-4 lg:pt-8">
       <section
-        className="board relative flex min-h-[min(520px,calc(100dvh-180px))] flex-col gap-5 overflow-hidden rounded-lg p-5 lg:min-h-[480px]"
+        className="board relative flex flex-col gap-5 overflow-hidden rounded-lg p-5"
         aria-roledescription="carousel"
         aria-label={range(data.cycle.start, data.cycle.end)}
       >

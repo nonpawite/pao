@@ -9,7 +9,6 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '#/compone
 import type { EntryKind } from '#/lib/budget'
 import { totalsByCurrency } from '#/lib/money'
 import type { CurrencyTotal } from '#/lib/money'
-import { cn } from '#/lib/utils'
 import { addEntry, deleteEntry } from '#/server/entries'
 import { useAddEntry } from './add-entry'
 import { useMoney, useShell, useT } from './context'
@@ -92,7 +91,7 @@ export function EntryRows({
           </span>
         </span>
         {/* Spending is the default, so only income carries a sign. */}
-        <span className={cn('shrink-0 font-board text-[16px] font-semibold', e.kind === 'income' && 'text-ok-text')}>
+        <span className="shrink-0 font-board text-[16px] font-semibold">
           {money(e.amount, { sign: e.kind === 'income', currency: e.currency })}
         </span>
       </button>

@@ -34,26 +34,30 @@ function Review() {
   const cyclesShown = data.history.length - data.history.findIndex((b) => b.hasData || b.current)
   const span = data.from.slice(0, 4) === data.to.slice(0, 4) ? range(data.from, data.to) : `${year(data.from)} – ${year(data.to)}`
 
+  const rangeControl = (className: string) => (
+    <Segmented
+      label={t('rangeLabel')}
+      value={data.range}
+      onChange={(r) => navigate({ search: { range: r }, replace: true, resetScroll: false })}
+      options={[
+        { value: 'cycle', label: t('rangeCycle') },
+        { value: 'last3', label: t('rangeLast3') },
+        { value: 'year', label: t('rangeYear') },
+      ]}
+      className={className}
+    />
+  )
+
   return (
     <main className={pageMain}>
-      {/* The range scopes the whole page, so it sits in the title row; on a phone it wraps under the title. */}
+      {/* The range scopes the whole page, so it sits in the title row; on a phone it comes under the pocket tabs, as on the other pages. */}
       <div className="contents [&>header]:flex-wrap [&>header]:gap-y-3">
         <PageTitle
           title={t('review')}
           sub={`${span}${partial ? ` · ${t('dayOf', { n: data.cycle.dayIndex, total: data.cycle.length })}` : ''}`}
           aside={
             <>
-              <Segmented
-                label={t('rangeLabel')}
-                value={data.range}
-                onChange={(r) => navigate({ search: { range: r }, replace: true, resetScroll: false })}
-                options={[
-                  { value: 'cycle', label: t('rangeCycle') },
-                  { value: 'last3', label: t('rangeLast3') },
-                  { value: 'year', label: t('rangeYear') },
-                ]}
-                className="order-last basis-full lg:order-none lg:ml-auto lg:shrink-0 lg:basis-auto lg:*:flex-auto"
-              />
+              {rangeControl('hidden lg:ml-auto lg:flex lg:shrink-0 lg:*:flex-auto')}
               {/* Today offers the recap only in a cycle's first days; it stays here while last cycle has entries, as /recap needs. */}
               {data.history.at(-2)?.hasData && (
                 <Link to="/recap" className="caps -my-3 grid h-11 shrink-0 place-items-center text-[13px] text-ink underline decoration-2 underline-offset-4">
@@ -65,6 +69,7 @@ function Review() {
         />
       </div>
       <PocketTabs className="lg:hidden" />
+      {rangeControl('lg:hidden')}
 
       <div className={boardGrid}>
         <SpentBoard data={data} className="lg:col-span-2" />

@@ -2,6 +2,8 @@ import { Link, createRouter as createTanStackRouter, useMatch } from '@tanstack/
 import { useEffect, useState } from 'react'
 import { routeTree } from './routeTree.gen'
 import { pickLocale, translate } from '#/lib/i18n'
+import { useDocumentTitle } from '#/components/app/kit'
+import { Button } from '#/components/ui/button'
 import type { Locale, MessageKey } from '#/lib/i18n'
 
 // Shown for missing pages and for pockets or categories the viewer does not belong to.
@@ -21,16 +23,19 @@ function Problem({ title, retry }: { title: MessageKey; retry?: () => void }) {
     }
   }, [locale])
   const t = (key: MessageKey) => translate(locale, key)
+  useDocumentTitle(t(title).replace(/\.$/, ''))
   return (
     <main className="mx-auto grid min-h-[60dvh] max-w-sm content-center gap-4 px-6 text-center">
-      <p className="text-[20px] font-semibold">{t(title)}</p>
-      <div className="caps flex justify-center gap-6 text-[13px] underline decoration-2 underline-offset-4">
+      <h1 className="text-[20px] font-semibold">{t(title)}</h1>
+      <div className="flex items-center justify-center gap-6">
         {retry && (
-          <button type="button" onClick={retry}>
+          <button type="button" onClick={retry} className="caps h-11 text-[13px] underline decoration-2 underline-offset-4">
             {t('tryAgain')}
           </button>
         )}
-        <Link to="/">{t('today')}</Link>
+        <Button asChild>
+          <Link to="/">{t('today')}</Link>
+        </Button>
       </div>
     </main>
   )

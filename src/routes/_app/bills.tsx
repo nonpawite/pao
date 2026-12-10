@@ -92,9 +92,10 @@ function Bills() {
 }
 
 // The amount and Next columns grow past their widths for a long figure or status and take the room from the name.
-// In a narrow panel (a large text size) they drop under the name instead, so neither the name nor a figure is cut.
-const listCols =
-  'grid grid-cols-[minmax(0,1fr)_minmax(68px,auto)_minmax(60px,auto)] items-center gap-x-3 @max-[18rem]:grid-cols-1 lg:grid-cols-[minmax(0,1fr)_132px_minmax(96px,auto)_minmax(110px,auto)]'
+const deskCols = 'lg:grid lg:grid-cols-[minmax(0,1fr)_132px_minmax(96px,auto)_minmax(110px,auto)]'
+const listCols = `grid grid-cols-[minmax(0,1fr)_minmax(68px,auto)_minmax(60px,auto)] items-center gap-x-3 @max-[18rem]:grid-cols-1 ${deskCols}`
+// A row wraps on the phone, so at a large text size the amount and Next drop under the name instead of covering it.
+const rowCols = `flex flex-wrap items-center gap-x-3 gap-y-1.5 ${deskCols}`
 
 /** The pocket's bills as a timetable, soonest first, with what they cost a month and a year. */
 function ListView({ data, onEdit, onAdd }: { data: BillsPage; onEdit?: (b: Parameters<typeof draftFrom>[0]) => void; onAdd: (date?: string) => void }) {
@@ -139,18 +140,18 @@ function ListView({ data, onEdit, onAdd }: { data: BillsPage; onEdit?: (b: Param
   const row = (b: BillsPage['bills'][number]) => (
           <div
             key={b.id}
-            className={cn(listCols, 'relative -mx-2 border-t border-board-line px-2 py-3 transition-colors', onEdit && 'hover:bg-flap')}
+            className={cn(rowCols, 'relative -mx-2 border-t border-board-line px-2 py-3 transition-colors', onEdit && 'hover:bg-flap')}
           >
             <button
               type="button"
               data-bill={b.id}
               disabled={!onEdit}
               onClick={() => onEdit?.(b)}
-              className="flex min-w-0 items-center gap-3 text-left outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-(--focus) disabled:cursor-default"
+              className="flex min-w-0 flex-1 basis-[8em] items-center gap-3 text-left outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-(--focus) disabled:cursor-default"
             >
               <CategoryGlyph name={pocket.categories.find((c) => c.id === b.categoryId)?.name ?? ''} className="size-7" />
               <span className="grid min-w-0">
-                <span className="truncate text-[16px] font-medium @max-[18rem]:line-clamp-2 @max-[18rem]:break-words @max-[18rem]:whitespace-normal">{b.name}</span>
+                <span className="line-clamp-2 text-[16px] font-medium break-words lg:truncate">{b.name}</span>
                 <span className="truncate text-[12px] text-on-board-2">
                   {/* The phone has no Repeats column, so the day rides along here. */}
                   <span className="lg:hidden">
@@ -161,11 +162,11 @@ function ListView({ data, onEdit, onAdd }: { data: BillsPage; onEdit?: (b: Param
               </span>
             </button>
             <span className="caps hidden text-[12px] text-on-board-2 lg:block">{when(b)}</span>
-            <span className="contents @max-[18rem]:flex @max-[18rem]:flex-wrap @max-[18rem]:items-center @max-[18rem]:justify-between @max-[18rem]:gap-x-3 @max-[18rem]:gap-y-1.5 @max-[18rem]:pt-1.5 @max-[18rem]:pl-10">
-              <span className="text-right font-board text-[17px] font-semibold">
+            <span className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5 lg:contents">
+              <span className="min-w-[68px] text-right font-board text-[17px] font-semibold">
                 {b.amount !== null ? money(b.amount) : <span className="text-[13px] text-on-board-2">{t('varies')}</span>}
               </span>
-              <span className="caps grid justify-items-end gap-1.5 text-right text-[12px] text-on-board-2 @max-[18rem]:justify-items-start @max-[18rem]:text-left">
+              <span className="caps grid min-w-[60px] justify-items-end gap-1.5 text-right text-[12px] text-on-board-2">
                 {next(b)}
                 {isOwed(b.state) ? <PayButton bill={b} /> : b.state === 'paid' && <BillStatus state="paid" due={b.due!} today={data.today} />}
               </span>
@@ -529,7 +530,7 @@ function DayCell({
       {/* The phone has no room for the word: payday's date turns ink and bold over a short accent line, like the active tab's. */}
       {payday && inMonth && <span aria-hidden className="-mt-0.5 h-0.5 w-3.5 rounded-full bg-sign lg:hidden" />}
 
-      {/* Phone: a mark per bill and what is still owed that day. */}
+      {/* Phone: a mark per bill and what is still owed that day. A late bill's mark is a red ring, so it reads without colour. */}
       {bills.length > 0 && (
         <span className="grid justify-items-center gap-0.5 lg:hidden">
           <span className="flex gap-0.5">
@@ -537,7 +538,7 @@ function DayCell({
               <i
                 key={b.id}
                 aria-hidden
-                className={cn('size-1.5', b.state === 'late' && 'bg-over', b.state === 'paid' || b.state === 'skipped' ? 'bg-on-board-2/50' : '')}
+                className={cn('size-1.5', b.state === 'late' && 'rounded-full border-[1.5px] border-over', b.state === 'paid' || b.state === 'skipped' ? 'bg-on-board-2/50' : '')}
                 style={b.state === 'late' || b.state === 'paid' || b.state === 'skipped' ? undefined : { background: color(cat(b)) }}
               />
             ))}

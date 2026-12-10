@@ -198,7 +198,7 @@ export function Segmented<T extends string>({
           tabIndex={o.value === value ? 0 : -1}
           onClick={() => onChange(o.value)}
           className={cn(
-            'h-10 min-w-0 flex-1 truncate rounded-[5px] px-3 text-[13px] leading-10 text-ink-2 transition-colors hover:text-ink lg:h-8 lg:leading-8',
+            'min-h-10 min-w-0 flex-1 truncate rounded-[5px] px-3 py-1 text-[13px] leading-snug text-ink-2 transition-colors hover:text-ink lg:min-h-8',
             // In dark a white panel is darker than the plate track, so the thumb steps up a tone to stay raised.
             o.value === value && 'bg-board font-medium text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)] dark:bg-rule-strong',
           )}
@@ -214,7 +214,8 @@ const statusText: Record<LimitState, string> = { over: 'text-over-text', ahead: 
 // Each state has its own shape, so it still reads where the word is hidden (under 380px) or colour is not seen.
 const statusMark: Record<LimitState, string> = {
   over: 'size-2 rounded-xs bg-over',
-  ahead: 'size-2 rounded-full border-[1.5px] border-ahead',
+  // The ring is a thin stroke, so it takes the darker text shade to keep 3:1 against white.
+  ahead: 'size-2 rounded-full border-[1.5px] border-ahead-text',
   ok: 'size-1.5 rounded-full bg-ok',
   none: 'size-1.5 rounded-full bg-ink-3',
 }

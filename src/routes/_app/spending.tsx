@@ -76,7 +76,8 @@ function Spending() {
               <BoardLine
                 left={t('earned')}
                 // Each currency keeps its own figure, never a sum (ADR 0001).
-                right={<span className="text-ok-text">{data.totals.earned.map((c) => money(c.total, { currency: c.currency, sign: true })).join(' · ')}</span>}
+                // Income is ink with its + sign; colour is kept for state and category.
+                right={<span className="text-on-board">{data.totals.earned.map((c) => money(c.total, { currency: c.currency, sign: true })).join(' · ')}</span>}
               />
             )}
           </Tile>
