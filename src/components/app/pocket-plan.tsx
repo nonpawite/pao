@@ -8,13 +8,13 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '#/compone
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { addDays, cycleFor } from '#/lib/budget'
-import { parseAmount, typedAmount } from '#/lib/money'
+import { fieldAmount, parseAmount, typedAmount } from '#/lib/money'
 import { cn } from '#/lib/utils'
 import { archiveCategory, restoreCategory, saveCategory, setCycleStartDay } from '#/server/limits'
 import type { Shell } from '#/server/shell'
 import { pickerClass, useDays } from './bill-form'
 import { useMoney, useT } from './context'
-import { CategoryGlyph, Row, Segmented } from './kit'
+import { CategoryGlyph, Row, Segmented, SumResult } from './kit'
 import { Picker } from './picker'
 import { useFieldErrors } from './welcome'
 
@@ -82,7 +82,7 @@ export function PocketPlan({ pocket }: { pocket: Shell['pockets'][number] }) {
             <button
               type="button"
               disabled={!canEdit}
-              onClick={() => setEditing({ id: c.id, name: c.name, limitType: c.limitType, amount: c.limitAmount ? String(c.limitAmount / 100) : '' })}
+              onClick={() => setEditing({ id: c.id, name: c.name, limitType: c.limitType, amount: c.limitAmount ? fieldAmount(c.limitAmount) : '' })}
               className="-my-2.5 flex min-h-11 w-full items-center gap-3 py-2.5 text-left disabled:cursor-default"
             >
               <CategoryGlyph name={c.name} className="size-7" />
@@ -179,6 +179,7 @@ export function PocketPlan({ pocket }: { pocket: Shell['pockets'][number] }) {
                     aria-describedby={error ? 'cat-amount-error' : undefined}
                     onChange={(e) => setEditing({ ...editing, amount: typedAmount(e.target.value, true) })}
                   />
+                  <SumResult text={editing.amount} amount={parseAmount(editing.amount, pocket.currency)} money={money} />
                   {error && (
                     <p id="cat-amount-error" role="alert" className="text-[13px] text-over-text">
                       {error}

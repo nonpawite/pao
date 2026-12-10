@@ -1,5 +1,5 @@
 import { addDays, daysInMonth, diffDays, iso, parts } from './budget.ts'
-import type { ISODate } from './budget.ts'
+import type { EntryKind, ISODate } from './budget.ts'
 
 export type Schedule = {
   firstDue: ISODate
@@ -89,7 +89,7 @@ type Bill = Schedule & {
   pausedOn?: ISODate | null
   resumedOn?: ISODate | null
 }
-type Paying = { id: string; kind: 'expense' | 'income'; amount: number; note: string; categoryId: string | null; occurredOn: ISODate; billId: string | null; billFor: ISODate | null }
+type Paying = { id: string; kind: EntryKind; amount: number; note: string; categoryId: string | null; occurredOn: ISODate; billId: string | null; billFor: ISODate | null }
 
 /** How near a hand-logged entry must be to the due date to count as paying it. */
 const MATCH_DAYS = 3

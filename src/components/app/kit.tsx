@@ -30,6 +30,7 @@ import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
 
 import type { LimitState, StripDay } from '#/lib/budget'
 import { wordPattern } from '#/lib/i18n'
+import { isSum } from '#/lib/money'
 import { cn } from '#/lib/utils'
 import { useT } from './context'
 
@@ -85,6 +86,12 @@ export function BoardLine({ left, right, className }: { left: ReactNode; right?:
       {right && <span className="shrink-0">{right}</span>}
     </div>
   )
+}
+
+/** What a typed sum like "120+45" comes to, which is what saving it stores. Nothing for a plain number. */
+export function SumResult({ text, amount, money, className }: { text: string; amount: number | null; money: (hundredths: number) => string; className?: string }) {
+  if (!amount || !isSum(text)) return null
+  return <span className={cn('text-right font-board text-[15px] font-semibold text-ink-2', className)}>= {money(amount)}</span>
 }
 
 /**

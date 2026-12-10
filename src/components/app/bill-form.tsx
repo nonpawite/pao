@@ -13,11 +13,11 @@ import { prefill, searchServices } from '#/lib/services'
 import type { Prefill } from '#/lib/services'
 import { ordinal } from '#/lib/i18n'
 import type { Locale, MessageKey } from '#/lib/i18n'
-import { parseAmount, typedAmount } from '#/lib/money'
+import { fieldAmount, parseAmount, typedAmount } from '#/lib/money'
 import { cn } from '#/lib/utils'
 import { deleteBill, pauseBill, saveBill } from '#/server/bills'
 import { useActivePocket, useMoney, useShell, useT } from './context'
-import { CategoryGlyph, Segmented, glyphFor } from './kit'
+import { CategoryGlyph, Segmented, SumResult, glyphFor } from './kit'
 import { DatePicker, Picker } from './picker'
 import { useFieldErrors } from './welcome'
 
@@ -56,7 +56,7 @@ type SavedBill = {
 export const draftFrom = (b: SavedBill): BillDraft => ({
   id: b.id,
   name: b.name,
-  amount: b.amount !== null ? String(b.amount / 100) : '',
+  amount: b.amount !== null ? fieldAmount(b.amount) : '',
   varies: b.amount === null,
   categoryId: b.categoryId,
   bankAccountId: b.bankAccountId,
@@ -247,7 +247,7 @@ export function BillForm({ draft, setDraft }: { draft: BillDraft | null; setDraf
                         const p = prefill(s, pocket.currency)
                         setService(p)
                         const plan = p.plans[0]
-                        setDraft({ ...draft, name: p.name, unit: plan?.unit ?? p.unit, every: '1', ...(plan && { amount: String(plan.amount / 100), varies: false }) })
+                        setDraft({ ...draft, name: p.name, unit: plan?.unit ?? p.unit, every: '1', ...(plan && { amount: fieldAmount(plan.amount), varies: false }) })
                       }}
                     >
                       {s.name}
@@ -260,8 +260,8 @@ export function BillForm({ draft, setDraft }: { draft: BillDraft | null; setDraf
                   {service.plans.map((p) => (
                     <BillChip
                       key={p.name}
-                      on={draft.amount === String(p.amount / 100) && draft.unit === p.unit}
-                      onClick={() => setDraft({ ...draft, amount: String(p.amount / 100), unit: p.unit, varies: false })}
+                      on={draft.amount === fieldAmount(p.amount) && draft.unit === p.unit}
+                      onClick={() => setDraft({ ...draft, amount: fieldAmount(p.amount), unit: p.unit, varies: false })}
                     >
                       {p.name} · {money(p.amount)}
                     </BillChip>
@@ -299,6 +299,7 @@ export function BillForm({ draft, setDraft }: { draft: BillDraft | null; setDraf
                   {t('varies')}
                 </button>
               </div>
+              {draft.varies ? null : <SumResult text={draft.amount} amount={typed} money={money} />}
               {message('amount')}
             </div>
             <div className={cn('grid grid-cols-1 gap-3', shell.accounts.length > 0 && 'grid-cols-2')}>
