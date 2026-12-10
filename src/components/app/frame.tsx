@@ -9,6 +9,7 @@ import { cn } from '#/lib/utils'
 import { setActivePocket } from '#/server/shell'
 import type { Shell } from '#/server/shell'
 import { useActivePocket, useMoney, useShell, useT } from './context'
+import { useShortcutN } from './add-entry'
 import { Avatar } from './kit'
 
 type Pocket = Shell['pockets'][number]
@@ -193,6 +194,7 @@ export function Sidebar({ onAdd }: { onAdd: () => void }) {
   const headline = useHeadline()
   const { t } = useT()
   const { money } = useMoney()
+  const [shortcutN] = useShortcutN()
   const h = headline(pocket)
   const spentCycle = pocket.categories.reduce((s, c) => s + c.spentCycle, 0)
   const spentToday = pocket.categories.reduce((s, c) => s + c.spentToday, 0)
@@ -227,16 +229,18 @@ export function Sidebar({ onAdd }: { onAdd: () => void }) {
         <button
           type="button"
           onClick={onAdd}
-          aria-keyshortcuts="N"
+          aria-keyshortcuts={shortcutN ? 'N' : undefined}
           className="flex h-10 items-center justify-between rounded-sm bg-primary px-3 text-[14px] font-medium text-primary-foreground hover:opacity-90"
         >
           <span className="flex items-center gap-2">
             <Plus aria-hidden className="size-4" weight="bold" />
             {t('newExpense')}
           </span>
-          <kbd aria-hidden className="rounded-xs border border-current/40 px-1.5 font-board text-[11px]">
-            N
-          </kbd>
+          {shortcutN && (
+            <kbd aria-hidden className="rounded-xs border border-current/40 px-1.5 font-board text-[11px]">
+              N
+            </kbd>
+          )}
         </button>
         <Link
           to="/settings"

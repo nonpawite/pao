@@ -1,5 +1,5 @@
 import { createFileRoute, useBlocker, useNavigate, useRouter } from '@tanstack/react-router'
-import { Bank, CalendarBlank, Check, CircleHalf, PencilSimple, Plus, SignOut, Ticket, Translate, X } from '@phosphor-icons/react'
+import { Bank, CalendarBlank, Check, CircleHalf, Keyboard, PencilSimple, Plus, SignOut, Ticket, Translate, X } from '@phosphor-icons/react'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ComponentProps, ReactNode, Ref } from 'react'
 import { toast } from 'sonner'
@@ -12,6 +12,7 @@ import { PocketPlan } from '#/components/app/pocket-plan'
 import { Avatar, Group, PageTitle, Row, Segmented, onRadioKeys, pageMain } from '#/components/app/kit'
 import { Picker, currencyOptions } from '#/components/app/picker'
 import { emailShape } from '#/components/app/welcome'
+import { useShortcutN } from '#/components/app/add-entry'
 import { setTheme, themeNames, useTheme } from '#/components/app/theme'
 import { Button } from '#/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '#/components/ui/dialog'
@@ -74,6 +75,7 @@ function Settings() {
   const run = useRun()
   const { t } = useT()
   const theme = useTheme()
+  const [shortcutN, setShortcutN] = useShortcutN()
   const members = Route.useLoaderData()
   const [account, setAccount] = useState('')
 
@@ -125,6 +127,23 @@ function Settings() {
             onChange={setTheme}
             options={themes.map((value) => ({ value, label: t(themeNames[value]) }))}
             className="w-60"
+          />
+        </Row>
+        {/* Only a keyboard can press it, so phones skip the row. */}
+        <Row className="hidden items-center justify-between gap-3 lg:flex">
+          <span className="flex items-center gap-3">
+            <Keyboard aria-hidden className="size-5 text-ink-2" />
+            {t('shortcutN')}
+          </span>
+          <Segmented
+            label={t('shortcutN')}
+            value={shortcutN ? 'on' : 'off'}
+            onChange={(v) => setShortcutN(v === 'on')}
+            options={[
+              { value: 'on', label: t('shortcutOn') },
+              { value: 'off', label: t('shortcutOff') },
+            ]}
+            className="w-44"
           />
         </Row>
       </Group>

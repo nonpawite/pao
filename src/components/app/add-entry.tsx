@@ -1,6 +1,6 @@
 import { Link, useRouter } from '@tanstack/react-router'
 import { CaretDown, CaretRight, Check } from '@phosphor-icons/react'
-import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import type { HTMLAttributes, KeyboardEvent, MouseEvent, ReactNode } from 'react'
 
 import { Button } from '#/components/ui/button'
@@ -38,6 +38,26 @@ export const useAddEntry = () => useContext(AddContext)
 const isDesktop = () => window.matchMedia('(min-width: 1024px)').matches
 
 /** Owns the add sheet (phone) and dialog (desktop); N opens it. */
+// A single-key shortcut must be possible to turn off (WCAG 2.1.4); the choice stays on this device.
+const SHORTCUT_KEY = 'pao:shortcut-n'
+const shortcutListeners = new Set<() => void>()
+
+export function useShortcutN() {
+  const on = useSyncExternalStore(
+    (listener) => {
+      shortcutListeners.add(listener)
+      return () => shortcutListeners.delete(listener)
+    },
+    () => localStorage.getItem(SHORTCUT_KEY) !== 'off',
+    () => true,
+  )
+  const set = (next: boolean) => {
+    localStorage.setItem(SHORTCUT_KEY, next ? 'on' : 'off')
+    shortcutListeners.forEach((listener) => listener())
+  }
+  return [on, set] as const
+}
+
 export function AddEntryProvider({ children }: { children: ReactNode }) {
   const [sheet, setSheet] = useState(false)
   const [dialog, setDialog] = useState(false)
@@ -57,7 +77,7 @@ export function AddEntryProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       const target = e.target as HTMLElement
-      if (e.key !== 'n' || e.metaKey || e.ctrlKey || e.altKey || target.closest('input, textarea, [contenteditable]')) return
+      if (e.key !== 'n' || localStorage.getItem(SHORTCUT_KEY) === 'off' || e.metaKey || e.ctrlKey || e.altKey || target.closest('input, textarea, [contenteditable]')) return
       if (document.querySelector('[role=dialog], [role=alertdialog]')) return
       e.preventDefault()
       show()

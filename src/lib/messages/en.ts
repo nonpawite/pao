@@ -435,6 +435,9 @@ export const en = {
   haveInvite: 'Have an invite? Create your account',
   // Colour mode, per device.
   appearance: 'Theme',
+  shortcutN: 'N for a new expense',
+  shortcutOn: 'On',
+  shortcutOff: 'Off',
   themeSystem: 'System',
   themeLight: 'Light',
   themeDark: 'Dark',

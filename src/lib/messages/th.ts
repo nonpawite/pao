@@ -434,6 +434,9 @@ export const th: Messages = {
   haveInvite: 'มีคำเชิญ? สร้างบัญชี',
   // Colour mode, per device.
   appearance: 'โหมดสี',
+  shortcutN: 'กด N เพื่อเพิ่มรายจ่าย',
+  shortcutOn: 'เปิด',
+  shortcutOff: 'ปิด',
   themeSystem: 'ตามระบบ',
   themeLight: 'สว่าง',
   themeDark: 'มืด',
