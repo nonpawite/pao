@@ -10,7 +10,6 @@ export const en = {
   left: 'left',
   amountLeft: '{amount} left',
   amountOver: '{amount} over',
-  overToday: 'over today',
   overThisCycle: 'over this cycle',
   spentThisCycle: '{amount} spent this cycle',
   amountSpent: '{amount} spent',
@@ -201,7 +200,7 @@ export const en = {
   otherCategories: 'Other',
   runningTotal: 'This cycle vs last',
   dayByDay: 'Day by day',
-  dayByDayHint: 'tap a day for its entries',
+  dayByDayHint: 'pick a day to see its entries',
   planPerDay: 'Plan {amount} a day',
   lastCycle: 'Last cycle',
   plan: 'Plan',
@@ -530,6 +529,9 @@ export const en = {
   passkeyDuplicate: 'This device already has a passkey here.',
   passkeyStale: 'You signed in over a day ago. Sign in again to add a passkey.',
   passkeysNeedHttps: 'Passkeys need an HTTPS address. Ask whoever runs this Pao.',
+  leftForToday: 'left for {category} today',
+  overForToday: 'over for {category} today',
+  lastCycleRecap: "Last cycle's recap",
 } as const
 
 export type MessageKey = keyof typeof en

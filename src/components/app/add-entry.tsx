@@ -1,14 +1,14 @@
 import { Link, useRouter } from '@tanstack/react-router'
 import { CaretDown, CaretRight, Check } from '@phosphor-icons/react'
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
 import type { HTMLAttributes, KeyboardEvent, MouseEvent, ReactNode } from 'react'
 import { toast } from 'sonner'
 
 import { Button } from '#/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '#/components/ui/dialog'
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '#/components/ui/drawer'
-import { addDays } from '#/lib/budget'
-import type { EntryKind } from '#/lib/budget'
+import { addDays, cycleLimitState, dayLimitState } from '#/lib/budget'
+import type { EntryKind, LimitState } from '#/lib/budget'
 import { fieldAmount, operators, parseAmount, typedAmount } from '#/lib/money'
 import type { Operator } from '#/lib/money'
 import { matchNotes } from '#/lib/notes'
@@ -231,6 +231,9 @@ export function AddEntryForm({
   const { money, symbol } = useMoney(pocket.currency)
   const category = pocket.categories.find((c) => c.id === categoryId) ?? null
   const amount = parseAmount(amountText, pocket.currency)
+  // Only a finished number can be wrong: "." or "120+" are still being typed.
+  const bad = !!amountText && !amount && /\d$/.test(amountText)
+  const badId = useId()
   const suggestions = matchNotes(pocket.pastNotes, kind, note)
   const yesterday = addDays(shell.today, -1)
 
@@ -272,16 +275,24 @@ export function AddEntryForm({
   const spent = rows?.reduce((s, r) => s + (r.kind === 'expense' ? r.amount : 0), 0) ?? 0
 
   // What this line does to its limit, before saving. A line being edited stops counting at its old amount.
-  let effect: { left: number; name: string; day?: string } | null = null
+  // Its state is worked out as Today works it out, so a category Today calls too fast is not shown green here.
+  let effect: { left: number; state: LimitState; name: string; day?: string } | null = null
   if (kind === 'expense' && category && amount && category.limitType !== 'none') {
     const was = editing?.kind === 'expense' && editing.categoryId === category.id ? editing.amount : 0
     if (category.limitType === 'day' && rows) {
-      const onDay = rows.reduce((s, r) => s + (r.kind === 'expense' && r.categoryId === category.id ? r.amount : 0), 0)
-      effect = { left: category.limitAmount - onDay + was - amount, name: category.name, day: date === shell.today ? undefined : date }
+      const after = rows.reduce((s, r) => s + (r.kind === 'expense' && r.categoryId === category.id ? r.amount : 0), 0) - was + amount
+      effect = { left: category.limitAmount - after, state: dayLimitState(after, category.limitAmount), name: category.name, day: date === shell.today ? undefined : date }
     }
     if (category.limitType === 'cycle' && date >= pocket.cycle.start && date <= pocket.cycle.end)
-      effect = { left: category.limitAmount - category.spentCycle + was - amount, name: category.name }
+      effect = { name: category.name, ...cycleLimitState(category.spentCycle - was + amount, category.limitAmount, pocket.cycle.dayIndex, pocket.cycle.length) }
   }
+  const effectText =
+    effect &&
+    // A daily limit is that day's, so another day's line names it: Today's figure is not the one changing.
+    (effect.day
+      ? t(effect.left < 0 ? 'overAfterOn' : 'leftAfterOn', { amount: money(Math.abs(effect.left)), category: effect.name, day: day(effect.day, true) })
+      : t(effect.left < 0 ? 'overAfter' : 'leftAfter', { amount: money(Math.abs(effect.left)), category: effect.name })) +
+      (effect.state === 'ahead' ? ` · ${t('statusAhead')}` : '')
 
   const defaultAccount = pocket.kind === 'personal' || kind === 'expense' ? accountId : null
 
@@ -443,7 +454,8 @@ export function AddEntryForm({
   const mod = typeof navigator !== 'undefined' && /Mac|iP/.test(navigator.platform) ? '⌘' : 'Ctrl'
 
   const tapeBlock = (
-    <div className="grid">
+    // Tapping the tape keeps the amount focused: its blur would drop the operator row and move the tap's target.
+    <div className="grid" {...keepFocus}>
       {/* Logging last night's spending is the usual job, so the day stays in view rather than in the batch details. */}
       <div role="group" aria-label={t('when')} className="flex flex-wrap gap-1.5 pb-3">
         {/* Picking the day is a step on the way to typing, so the amount takes focus back (desktop). */}
@@ -583,7 +595,7 @@ export function AddEntryForm({
       }}
     >
       <div className={cn('grid content-start gap-4', !phone && 'pr-6')}>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3" {...keepFocus}>
           <Segmented
             label={t('newExpense')}
             value={kind}
@@ -602,7 +614,7 @@ export function AddEntryForm({
         {/* The line being typed sits on the board: its note on the left, its amount in flaps on the right. */}
         <div
           className={cn(
-            'board grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-sm',
+            'board @container grid grid-cols-[minmax(7rem,1fr)_auto] items-center gap-3 rounded-sm',
             phone ? 'px-3.5 py-3' : 'min-h-20 px-4 py-3',
           )}
         >
@@ -610,7 +622,7 @@ export function AddEntryForm({
             <span className="caps flex items-baseline gap-2 text-[11px] text-on-board-2">
               {editing ? t('editingLine') : t('nextLine')}
               {editing && (
-                <button type="button" onClick={cancelEdit} className="text-on-board underline underline-offset-2">
+                <button type="button" onClick={cancelEdit} {...keepFocus} className="text-on-board underline underline-offset-2">
                   {t('cancelEdit')}
                 </button>
               )}
@@ -628,8 +640,9 @@ export function AddEntryForm({
           {/* The real field is invisible over the tiles, so an ink line under them shows it has focus, like the note's. */}
           <label className="group relative flex min-w-24 justify-end">
             <span className="sr-only">{t('amount')}</span>
-            <span aria-hidden className="relative py-2">
-              <Flap text={`${symbol}${amountText || '0'}`} dim={!amountText} className={phone ? 'text-[34px]' : 'text-[32px]'} />
+            {/* A long sum shrinks to leave the note its 7rem; a tile is at most about 0.9em, the sign one more. */}
+            <span aria-hidden className="relative py-2" style={{ fontSize: `min(${phone ? 34 : 32}px, (100cqi - 8rem) / ${((amountText.length || 1) + 1) * 0.9})` }}>
+              <Flap text={`${symbol}${amountText || '0'}`} dim={!amountText} />
               <span className="absolute inset-x-0 bottom-0 hidden h-0.5 rounded-full bg-ink group-has-[input:focus]:block" />
             </span>
             {/* The real field lies over the tiles: typing goes to it, the tiles show it. */}
@@ -646,31 +659,33 @@ export function AddEntryForm({
                 e.preventDefault()
                 operate('=')
               }}
+              aria-invalid={bad || undefined}
+              aria-describedby={bad ? badId : undefined}
               onFocus={() => setAmountFocus(true)}
               onBlur={() => setAmountFocus(false)}
               className="absolute inset-0 cursor-text opacity-0"
             />
           </label>
         </div>
-        {/* Only a finished number can be wrong: "." or "120+" are still being typed. */}
-        {amountText && !amount && /\d$/.test(amountText) ? (
-          <span className="-mt-2 text-[13px] text-over-text">{t('badAmount')}</span>
+        {bad ? (
+          <span id={badId} className="-mt-2 text-[13px] text-over-text">
+            {t('badAmount')}
+          </span>
         ) : (
           <SumResult text={amountText} amount={amount} money={money} className="-mt-2" />
         )}
 
+        {/* Read out from the live line below, like "Saved", so it is heard once. */}
         {effect ? (
           <p
+            aria-hidden
             className={cn(
               'caps flex items-center gap-2 rounded-sm px-3 py-2.5 text-[13px]',
-              effect.left < 0 ? 'bg-over/12 text-over-text' : 'bg-plate text-ink-2',
+              effect.state === 'over' ? 'bg-over/12 text-over-text' : 'bg-plate text-ink-2',
             )}
           >
-            <i aria-hidden className={cn('size-2 shrink-0', effect.left < 0 ? 'bg-over' : 'bg-ok')} />
-            {/* A daily limit is that day's, so another day's line names it: Today's figure is not the one changing. */}
-            {effect.day
-              ? t(effect.left < 0 ? 'overAfterOn' : 'leftAfterOn', { amount: money(Math.abs(effect.left)), category: effect.name, day: day(effect.day, true) })
-              : t(effect.left < 0 ? 'overAfter' : 'leftAfter', { amount: money(Math.abs(effect.left)), category: effect.name })}
+            <i aria-hidden className={cn('size-2 shrink-0', effect.state === 'over' ? 'bg-over' : effect.state === 'ahead' ? 'bg-ahead' : 'bg-ok')} />
+            {effectText}
           </p>
         ) : (
           said && (
@@ -826,7 +841,7 @@ export function AddEntryForm({
                   type="button"
                   onClick={() => operate(op)}
                   aria-label={t(operatorLabels[op])}
-                  className="grid h-10 place-items-center rounded-sm bg-plate font-board text-[22px] font-semibold active:bg-rule"
+                  className="grid h-11 place-items-center rounded-sm bg-plate font-board text-[24px] font-semibold active:bg-rule"
                 >
                   {op}
                 </button>
@@ -843,6 +858,9 @@ export function AddEntryForm({
         </div>
         <p className="sr-only" aria-live="polite">
           {said}
+        </p>
+        <p className="sr-only" aria-live="polite">
+          {effectText}
         </p>
       </div>
 

@@ -1,4 +1,4 @@
-import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
+import { HeadContent, Scripts, createRootRoute, useMatch } from '@tanstack/react-router'
 
 import { readTheme } from '#/components/app/theme'
 import { themeColor } from '#/lib/theme'
@@ -29,9 +29,11 @@ export const Route = createRootRoute({
 
 function RootDocument({ children }: { children: React.ReactNode }) {
   const { theme } = Route.useRouteContext()
+  // The member's language from the app shell, so Thai renders as Thai before any script runs.
+  const lang = useMatch({ from: '/_app', shouldThrow: false })?.loaderData?.user.locale ?? 'en'
   return (
     // System leaves data-theme off, so the styles follow the device.
-    <html lang="en" data-theme={theme === 'system' ? undefined : theme}>
+    <html lang={lang} data-theme={theme === 'system' ? undefined : theme}>
       <head>
         <HeadContent />
         {/* Here, not in head(): the router keeps one meta per name, and the status bar needs one per appearance.

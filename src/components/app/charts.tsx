@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import type { PointerEvent, ReactNode } from 'react'
+import type { KeyboardEvent, PointerEvent, ReactNode } from 'react'
 
 import { addDays } from '#/lib/budget'
 import { cn } from '#/lib/utils'
@@ -357,6 +357,7 @@ function TipRow({ color, label, value, dashed }: { color: string; label: string;
 
 /** Average spend per weekday; the costliest day (or the hovered one) is the ink bar and the one label, the rest step back. */
 export function WeekdayBars({ values, names }: { values: number[]; names: string[] }) {
+  const { t } = useT()
   const { money } = useMoney()
   const [hover, setHover] = useState<number | null>(null)
   const max = Math.max(...values, 1)
@@ -364,17 +365,14 @@ export function WeekdayBars({ values, names }: { values: number[]; names: string
   const shownLabel = hover ?? top
   return (
     // Hover clears only when the pointer leaves the chart, so crossing the gap between two bars keeps the last day.
-    <div className="grid grid-cols-7 items-end gap-2 pt-6" onPointerLeave={() => setHover(null)}>
+    <div
+      className="grid grid-cols-7 items-end gap-2 pt-6"
+      role="img"
+      aria-label={`${t('byWeekday')}: ${values.map((v, i) => `${names[i]} ${money(v)}`).join(', ')}`}
+      onPointerLeave={() => setHover(null)}
+    >
       {values.map((v, i) => (
-        <button
-          key={i}
-          type="button"
-          aria-label={`${names[i]} ${money(v)}`}
-          onPointerEnter={() => setHover(i)}
-          onFocus={() => setHover(i)}
-          onBlur={() => setHover(null)}
-          className="group grid h-40 grid-rows-[1fr_auto] justify-items-center gap-1.5 outline-none"
-        >
+        <div key={i} onPointerEnter={() => setHover(i)} className="grid h-40 grid-rows-[1fr_auto] justify-items-center gap-1.5">
           <span className="relative flex w-full items-end justify-center">
             {shownLabel === i && (
               <span className="absolute font-board text-[12px] font-semibold whitespace-nowrap" style={{ bottom: `calc(${(v / max) * 100}% + 4px)` }}>
@@ -382,17 +380,14 @@ export function WeekdayBars({ values, names }: { values: number[]; names: string
               </span>
             )}
             <span
-              className={cn(
-                'w-full max-w-6 rounded-t-sm transition-colors group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-[var(--focus)]',
-                (hover ?? top) === i ? 'bg-series' : 'bg-series-hi',
-              )}
+              className={cn('w-full max-w-6 rounded-t-sm transition-colors', (hover ?? top) === i ? 'bg-series' : 'bg-series-hi')}
               style={{ height: `${Math.max(2, (v / max) * 100)}%` }}
             />
           </span>
           <span className={cn('caps w-full border-t-2 border-board-line pt-1.5 text-center text-[11px]', i === top ? 'text-on-board' : 'text-on-board-2')}>
             {names[i]}
           </span>
-        </button>
+        </div>
       ))}
     </div>
   )
@@ -463,18 +458,39 @@ export function DailyBars({ running, plan, start, length }: { running: number[];
   const { t, day } = useT()
   const { money } = useMoney()
   const [hover, setHover] = useState<number | null>(null)
+  // The bars are one Tab stop, on this day; arrows move along them.
+  const [cursor, setCursor] = useState<number | null>(null)
+  const barsRef = useRef<HTMLDivElement>(null)
   const spent = running.map((v, d) => v - (running[d - 1] ?? 0))
   const today = spent.length - 1
   const perDay = plan ? plan / length : 0
   const max = Math.max(1, perDay, ...spent)
   const shown = hover ?? today
+  const stop = cursor ?? today
+
+  function onKey(e: KeyboardEvent<HTMLDivElement>) {
+    const steps: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, Home: -length, End: length }
+    if (!(e.key in steps)) return
+    e.preventDefault()
+    const next = Math.min(today, Math.max(0, stop + steps[e.key]))
+    barsRef.current?.querySelector<HTMLElement>(`[data-day="${next}"]`)?.focus()
+  }
+
   return (
     <div className="grid gap-2">
       <span className="flex items-baseline justify-between gap-2 text-[12px]">
         <span className="caps text-on-board-2">{day(addDays(start, shown))}</span>
         <span className="font-board text-[13px] font-semibold">{shown <= today ? money(spent[shown]) : '–'}</span>
       </span>
-      <div className="relative flex h-36 items-end gap-[2px]" onPointerLeave={() => setHover(null)}>
+      {/* No gap between columns: each day's link spans its whole slot, and the bar's padding draws the gap. */}
+      <div
+        ref={barsRef}
+        role="group"
+        aria-label={t('dayByDay')}
+        onKeyDown={onKey}
+        className="relative flex h-36 items-end"
+        onPointerLeave={() => setHover(null)}
+      >
         {perDay > 0 && (
           <div
             aria-hidden
@@ -495,7 +511,7 @@ export function DailyBars({ running, plan, start, length }: { running: number[];
             />
           )
           return d > today ? (
-            <span key={d} aria-hidden className="flex h-full flex-1 items-end" onPointerEnter={() => setHover(d)}>
+            <span key={d} aria-hidden className="flex h-full flex-1 items-end px-px" onPointerEnter={() => setHover(d)}>
               {bar}
             </span>
           ) : (
@@ -503,11 +519,16 @@ export function DailyBars({ running, plan, start, length }: { running: number[];
               key={d}
               to="/spending"
               search={{ period: 'custom', from: date, to: date, kind: 'expense' }}
+              data-day={d}
+              tabIndex={d === stop ? 0 : -1}
               aria-label={`${day(date)} ${money(spent[d])}`}
               onPointerEnter={() => setHover(d)}
-              onFocus={() => setHover(d)}
+              onFocus={() => {
+                setHover(d)
+                setCursor(d)
+              }}
               onBlur={() => setHover(null)}
-              className="flex h-full flex-1 items-end rounded-xs outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]"
+              className="flex h-full flex-1 items-end rounded-xs px-px"
             >
               {bar}
             </Link>
@@ -518,7 +539,11 @@ export function DailyBars({ running, plan, start, length }: { running: number[];
         <span>{day(start)}</span>
         <span>{day(addDays(start, length - 1))}</span>
       </span>
-      {perDay > 0 && <LineKey color="var(--on-board-2)" dashed label={t('planPerDay', { amount: money(wholeUnits(perDay)) })} />}
+      {perDay > 0 && (
+        <span className="caps text-[11px] text-on-board-2">
+          <LineKey color="var(--on-board-2)" dashed label={t('planPerDay', { amount: money(wholeUnits(perDay)) })} />
+        </span>
+      )}
     </div>
   )
 }

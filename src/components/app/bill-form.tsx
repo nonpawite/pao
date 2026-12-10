@@ -286,7 +286,7 @@ export function BillForm({ draft, setDraft }: { draft: BillDraft | null; setDraf
                   disabled={draft.varies}
                   value={draft.varies ? '' : draft.amount}
                   onChange={(e) => setDraft({ ...draft, amount: typedAmount(e.target.value, true) })}
-                  className="h-14 min-w-0 flex-1 bg-transparent font-board text-[40px] leading-none font-medium tracking-[-0.02em] tabular-nums outline-none placeholder:text-ink-3 disabled:cursor-not-allowed"
+                  className="h-14 min-w-0 flex-1 bg-transparent font-board text-[40px] leading-none font-medium tracking-[-0.02em] tabular-nums outline-none placeholder:text-ink-2 disabled:cursor-not-allowed"
                   {...field('amount')}
                 />
                 <button
@@ -545,7 +545,7 @@ function BillChip({ on, onClick, className, children, toggle }: { on: boolean; o
       aria-pressed={on}
       onClick={onClick}
       className={cn(
-        'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-sm border border-ink/25 px-3 text-[14px] whitespace-nowrap transition-colors hover:bg-plate',
+        'inline-flex h-11 shrink-0 items-center gap-1.5 rounded-sm border border-ink/25 lg:h-9 px-3 text-[14px] whitespace-nowrap transition-colors hover:bg-plate',
         on && (toggle ? 'border-ink' : 'border-ink bg-ink text-ground hover:bg-ink'),
         className,
       )}

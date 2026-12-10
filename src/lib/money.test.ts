@@ -42,21 +42,22 @@ test('KWD is limited to 2 decimals', () => {
   }
 })
 
-test('THB axis ticks shorten thousands to K, the same in English and Thai', () => {
-  for (const locale of ['en-GB', 'th-TH']) {
+test('THB axis ticks shorten thousands the way each language writes them', () => {
+  for (const [locale, k, m] of [['en-GB', 'k', 'm'], ['th-TH', 'K', 'M']]) {
     assert.equal(compactMoney(0, 'THB', locale), '\u0e3f0')
     assert.equal(compactMoney(85_000, 'THB', locale), '\u0e3f850')
-    assert.equal(compactMoney(100_000, 'THB', locale), '\u0e3f1K')
-    assert.equal(compactMoney(128_400, 'THB', locale), '\u0e3f1.3K')
-    assert.equal(compactMoney(1_500_000, 'THB', locale), '\u0e3f15K')
+    assert.equal(compactMoney(100_000, 'THB', locale), `\u0e3f1${k}`)
+    assert.equal(compactMoney(128_400, 'THB', locale), `\u0e3f1.3${k}`)
+    assert.equal(compactMoney(1_500_000, 'THB', locale), `\u0e3f15${k}`)
+    assert.equal(compactMoney(123_456_700, 'THB', locale), `\u0e3f1.2${m}`)
   }
 })
 
 test('axis ticks write the pocket currency where its amounts put it', () => {
-  for (const locale of ['en-GB', 'th-TH']) {
+  for (const [locale, k] of [['en-GB', 'k'], ['th-TH', 'K']]) {
     assert.equal(compactMoney(85_000, 'JPY', locale), '\u00a5850')
-    assert.equal(compactMoney(4_500_000, 'JPY', locale), '\u00a545K')
-    assert.equal(compactMoney(128_400, 'CHF', locale), 'CHF\u00a01.3K')
+    assert.equal(compactMoney(4_500_000, 'JPY', locale), `\u00a545${k}`)
+    assert.equal(compactMoney(128_400, 'CHF', locale), `CHF\u00a01.3${k}`)
   }
 })
 

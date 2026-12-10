@@ -161,7 +161,7 @@ export function Picker<T extends string | number>({
                   className={cn(
                     'rounded-sm transition-colors hover:bg-flap',
                     // A grid holds figures in board type; a list holds names.
-                    grid ? 'grid h-9 min-w-10 place-items-center font-board text-[15px] font-semibold' : 'flex h-10 items-center px-3 text-left text-[15px] whitespace-nowrap',
+                    grid ? 'grid h-11 min-w-10 place-items-center font-board text-[15px] font-semibold lg:h-9' : 'flex h-11 items-center px-3 text-left text-[15px] whitespace-nowrap lg:h-10',
                     o.wide && 'caps text-[12px]',
                     on && 'bg-ink text-ground hover:bg-ink',
                   )}

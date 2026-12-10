@@ -54,7 +54,8 @@ function Recap() {
           <>
             <Figure amount={money(Math.abs(kept))} suffix={kept >= 0 ? t('keptSuffix') : t('overEarned')} />
             {data.keptDelta !== null && (
-              <p className={cn('caps text-[14px]', data.keptDelta >= 0 ? 'text-ok-text' : 'text-ahead-text')}>
+              // Amber means a limit's pace; keeping less than last time is said in ink.
+              <p className={cn('caps text-[14px]', data.keptDelta >= 0 ? 'text-ok-text' : 'text-on-board')}>
                 {t(data.keptDelta >= 0 ? 'keptMore' : 'keptLess', { amount: money(Math.abs(data.keptDelta)) })}
               </p>
             )}
@@ -171,24 +172,21 @@ function Recap() {
 
         {/* The way on, said out loud: Back, where you are, Next. */}
         <div className="relative z-10 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+          {/* Both stay mounted at the ends, aria-disabled not disabled, so keyboard focus never drops to the page. */}
           <span>
-            {at > 0 && (
-              <Button variant="ghost" onClick={back} className="-ml-3 text-on-board">
-                <CaretLeft aria-hidden weight="bold" />
-                {t('back')}
-              </Button>
-            )}
+            <Button variant="ghost" onClick={back} aria-disabled={at === 0} className={cn('-ml-3 text-on-board', endButton)}>
+              <CaretLeft aria-hidden weight="bold" />
+              {t('back')}
+            </Button>
           </span>
           <span className="font-board text-[13px] text-on-board-2" aria-live="polite">
             {t('overDaysValue', { n: at + 1, total: cards.length })}
           </span>
           <span className="justify-self-end">
-            {!last && (
-              <Button onClick={next}>
-                {t('next')}
-                <CaretRight aria-hidden weight="bold" />
-              </Button>
-            )}
+            <Button onClick={next} aria-disabled={last} className={endButton}>
+              {t('next')}
+              <CaretRight aria-hidden weight="bold" />
+            </Button>
           </span>
         </div>
 
@@ -199,6 +197,8 @@ function Recap() {
     </main>
   )
 }
+
+const endButton = 'aria-disabled:pointer-events-none aria-disabled:opacity-40'
 
 function Figure({ amount, suffix }: { amount: string; suffix: string }) {
   return (

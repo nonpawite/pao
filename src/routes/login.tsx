@@ -8,6 +8,7 @@ import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { authClient, errorCode, passkeysWork } from '#/lib/auth-client'
 import { normalizeBackupCode } from '#/lib/backup-codes'
+import type { MessageKey } from '#/lib/i18n'
 import { getSessionUser, getWelcome } from '#/server/shell'
 
 export const Route = createFileRoute('/login')({
@@ -24,7 +25,8 @@ function Login() {
   const data = Route.useLoaderData()
   const welcome = useWelcome(Route.useSearch().lang, data)
   const { t, locale } = welcome
-  const [error, setError] = useState('')
+  // A key, not a sentence, so switching the language rewrites a shown error too.
+  const [error, setError] = useState<MessageKey | ''>('')
   const { check, field, message, clear } = useFieldErrors()
   const [busy, setBusy] = useState(false)
   // Until the page is live, Sign in would post the form natively and reload; wait for hydration instead.
@@ -38,7 +40,7 @@ function Login() {
     setError('')
     const res = await authClient.signIn.email({ email: String(form.get('email')).trim().toLowerCase(), password: String(form.get('password')) })
     setBusy(false)
-    if (res.error) return setError(t('signInFailed'))
+    if (res.error) return setError('signInFailed')
     if ('twoFactorRedirect' in res.data && res.data.twoFactorRedirect) return setStep('code')
     await router.navigate({ to: '/' })
   }
@@ -52,10 +54,10 @@ function Login() {
     // The pending sign-in is gone: expired, or used up its tries. Only the password step can start a new one.
     if (res.error.code === 'INVALID_TWO_FACTOR_COOKIE' || res.error.code === 'TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE') {
       setStep('password')
-      return setError(t(res.error.code === 'INVALID_TWO_FACTOR_COOKIE' ? 'twoStepExpired' : 'tooManyTries'))
+      return setError(res.error.code === 'INVALID_TWO_FACTOR_COOKIE' ? 'twoStepExpired' : 'tooManyTries')
     }
-    if (res.error.status === 429 || res.error.code === 'ACCOUNT_TEMPORARILY_LOCKED') return setError(t('tooManyTries'))
-    setError(t(step === 'code' ? 'codeWrong' : 'backupCodeWrong'))
+    if (res.error.status === 429 || res.error.code === 'ACCOUNT_TEMPORARILY_LOCKED') return setError('tooManyTries')
+    setError(step === 'code' ? 'codeWrong' : 'backupCodeWrong')
   }
 
   async function signInWithPasskey() {
@@ -64,7 +66,7 @@ function Login() {
     clear()
     const res = await authClient.signIn.passkey()
     setBusy(false)
-    if (res?.error) return setError(t(errorCode(res.error) === 'PASSKEY_NOT_VERIFIED' ? 'passkeyNotVerified' : 'passkeyFailed'))
+    if (res?.error) return setError(errorCode(res.error) === 'PASSKEY_NOT_VERIFIED' ? 'passkeyNotVerified' : 'passkeyFailed')
     await router.navigate({ to: '/' })
   }
 
@@ -100,7 +102,7 @@ function Login() {
           </div>
           {error && (
             <p role="alert" className="text-[14px] text-over-text">
-              {error}
+              {t(error)}
             </p>
           )}
           <Button type="submit" size="lg" disabled={busy} className="mt-1 w-full">
@@ -150,7 +152,7 @@ function Login() {
         </div>
         {error && (
           <p role="alert" className="text-[14px] text-over-text">
-            {error}
+            {t(error)}
           </p>
         )}
         <Button type="submit" size="lg" disabled={busy || !live} className="mt-1 w-full">

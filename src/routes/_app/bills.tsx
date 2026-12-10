@@ -314,20 +314,23 @@ function CalendarView({ data, onEdit, onAdd }: { data: BillsPage; onEdit?: (b: P
 
       {/* The month's figures and its bills stack beside the grid, each as tall as its content. */}
       <div className="grid content-start gap-3 lg:col-span-2 lg:gap-4">
-        <Tile title={t('billsInMonth', { month: monthLabel(data.month) })} aside={data.monthBills.length === 1 ? t('billOne') : t('billCount', { n: data.monthBills.length })}>
-          <Figure text={money(total)} className="text-[30px]" />
-          {total > 0 && (
-            <span aria-hidden className="flex h-1 bg-board-line">
-              <span className="bg-ink" style={{ width: `${(paid / total) * 100}%` }} />
-              <span className="set-aside text-on-board-2" style={{ width: `${(toPay / total) * 100}%` }} />
-            </span>
-          )}
-          <dl className="grid gap-2 text-[13px]">
-            <Fact label={t('paidLabel')} value={money(paid)} />
-            <Fact label={t('toPay')} value={money(toPay)} />
-            <Fact label={t('biggestDay')} value={biggest && biggest.sum > 0 ? `${day(biggest.d)} · ${money(biggest.sum)}` : '—'} />
-          </dl>
-        </Tile>
+        {/* With no bills this month its figures would all be zero; the list below says so instead. */}
+        {data.monthBills.length > 0 && (
+          <Tile title={t('billsInMonth', { month: monthLabel(data.month) })} aside={data.monthBills.length === 1 ? t('billOne') : t('billCount', { n: data.monthBills.length })}>
+            <Figure text={money(total)} className="text-[30px]" />
+            {total > 0 && (
+              <span aria-hidden className="flex h-1 bg-board-line">
+                <span className="bg-ink" style={{ width: `${(paid / total) * 100}%` }} />
+                <span className="set-aside text-on-board-2" style={{ width: `${(toPay / total) * 100}%` }} />
+              </span>
+            )}
+            <dl className="grid gap-2 text-[13px]">
+              <Fact label={t('paidLabel')} value={money(paid)} />
+              <Fact label={t('toPay')} value={money(toPay)} />
+              <Fact label={t('biggestDay')} value={biggest && biggest.sum > 0 ? `${day(biggest.d)} · ${money(biggest.sum)}` : '—'} />
+            </dl>
+          </Tile>
+        )}
 
         <div className="board grid rounded-lg">
           <div className="flex items-center justify-between gap-3 border-b border-board-line px-4 py-3">

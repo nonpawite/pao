@@ -175,7 +175,6 @@ function Settings() {
       <Button
         variant="outline"
         size="lg"
-        className="text-over-text"
         onClick={async () => {
           await authClient.signOut()
           await router.navigate({ to: '/login' })
@@ -1088,7 +1087,8 @@ function PocketTile({
           // Taller than it shows, so a tilted card never lifts its bottom corner out of the pocket.
           'absolute inset-x-3 top-0 h-12 origin-bottom overflow-hidden rounded-t-sm transition-[translate,rotate] duration-200 ease-out group-hover:-translate-y-2.5 group-hover:rotate-(--tilt) group-focus-visible:-translate-y-2.5 group-focus-visible:rotate-(--tilt) motion-reduce:rotate-none! motion-reduce:transition-none',
           // The empty pocket's card waits inside it, and rises only to show where a new one goes.
-          empty ? 'translate-y-6 border-2 border-b-0 border-dashed border-ink' : 'pocket-card',
+          // Touch has no hover, so the card rests high enough to read its initials.
+          empty ? 'translate-y-6 border-2 border-b-0 border-dashed border-ink' : 'pocket-card [@media(hover:none)]:-translate-y-2',
         )}
       >
         {/* The pocket's initials, printed into the card a shade darker than its colour. */}

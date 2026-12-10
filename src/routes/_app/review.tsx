@@ -34,6 +34,14 @@ function Review() {
       <PageTitle
         title={t('review')}
         sub={`${range(data.from, data.to)}${partial ? ` · ${t('dayOf', { n: data.cycle.dayIndex, total: data.cycle.length })}` : ''}`}
+        aside={
+          // Today offers the recap only in a cycle's first days; it stays here while last cycle has entries, as /recap needs.
+          data.history.at(-2)?.hasData && (
+            <Link to="/recap" className="caps -my-3 grid h-11 shrink-0 place-items-center text-[13px] text-ink underline decoration-2 underline-offset-4">
+              {t('lastCycleRecap')}
+            </Link>
+          )
+        }
       />
       <PocketTabs className="lg:hidden" />
 
@@ -49,7 +57,7 @@ function Review() {
 
         {facts && (
           // One panel split three ways, not three cards under the big figure.
-          <div className="board grid grid-cols-3 divide-x divide-board-line rounded-lg lg:col-span-6">
+          <div className="board grid grid-cols-[repeat(3,1fr)] divide-x divide-board-line rounded-lg lg:col-span-6">
             <Fact label={t('avgADay')} value={money(facts.avgPerDay)} />
             {facts.biggest && <Fact label={t('biggestDay')} value={money(facts.biggest.amount)} sub={facts.biggest.date} />}
             {facts.most && <Fact label={t('mostLogged')} value={facts.most.name} sub={t('timesLogged', { n: facts.most.count })} text />}
@@ -136,7 +144,8 @@ function SpentBoard({ data, className }: { data: ReviewData; className?: string 
           <span className="pb-1 text-[15px] text-ink-2">{t('spent')}</span>
         </div>
         {delta && (
-          <p className={cn('caps mt-3 flex items-center gap-1.5 text-[13px]', less ? 'text-ok-text' : 'text-ahead-text')}>
+          // Amber means a limit's pace; spending more than last time is said in ink.
+          <p className={cn('caps mt-3 flex items-center gap-1.5 text-[13px]', less ? 'text-ok-text' : 'text-on-board')}>
             {less ? (
               <ArrowDownRight aria-hidden className="size-4 shrink-0" weight="bold" />
             ) : (
@@ -197,7 +206,7 @@ function ByCategory({ data, className }: { data: ReviewData; className?: string 
               <span className="flex items-center justify-between gap-3">
                 <span className="flex min-w-0 items-center gap-3">
                   <CategoryGlyph name={c.name} className="size-7" />
-                  <span className="truncate text-[16px] font-medium">{c.name}</span>
+                  <span className="text-[16px] font-medium break-words">{c.name}</span>
                 </span>
                 <span className="flex shrink-0 items-center gap-1">
                   {/* Above average is said in words, not amber: amber means ahead of a limit's pace. */}
@@ -231,10 +240,11 @@ function ByCategory({ data, className }: { data: ReviewData; className?: string 
 
 function Fact({ label, value, sub, text }: { label: string; value: string; sub?: string; text?: boolean }) {
   return (
-    <div className="grid min-w-0 content-start gap-1 p-3 lg:p-5">
-      <span className="caps truncate text-[12px] text-on-board-2">{label}</span>
-      <span className={cn('truncate font-semibold', text ? 'text-[17px] lg:text-[20px]' : 'font-board text-[17px] lg:text-[26px]')}>{value}</span>
-      {sub && <span className="truncate text-[12px] text-on-board-2">{sub}</span>}
+    // No min-w-0: a figure never truncates, so its column widens and the labels wrap instead.
+    <div className="grid content-start gap-1 p-3 lg:p-5">
+      <span className="caps text-[12px] text-on-board-2">{label}</span>
+      <span className={cn('font-semibold', text ? 'text-[17px] break-words lg:text-[20px]' : 'font-board text-[17px] whitespace-nowrap lg:text-[26px]')}>{value}</span>
+      {sub && <span className="text-[12px] text-on-board-2">{sub}</span>}
     </div>
   )
 }

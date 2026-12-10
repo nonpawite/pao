@@ -294,7 +294,7 @@ function LimitRow({ id, name, left, state, sub, below }: { id: string; name: str
         <span className="flex min-w-0 items-center gap-3">
           <CategoryGlyph name={name} className="size-7" />
           <span className="grid min-w-0">
-            <span className="truncate text-[16px] font-medium">{name}</span>
+            <span className="line-clamp-2 text-[16px] font-medium break-words">{name}</span>
             {sub}
           </span>
         </span>

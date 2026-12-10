@@ -82,7 +82,7 @@ export function Board({ children, className }: { children: ReactNode; className?
 export function BoardLine({ left, right, className }: { left: ReactNode; right?: ReactNode; className?: string }) {
   return (
     <div className={cn('caps flex items-center justify-between gap-3 text-[12px] leading-4 text-on-board-2', className)}>
-      <span className="min-w-0 truncate">{left}</span>
+      <span className="min-w-0">{left}</span>
       {right && <span className="shrink-0">{right}</span>}
     </div>
   )
@@ -251,7 +251,7 @@ export function LimitBar({
   const fill = (Math.min(spent, limit) / scale) * 100
   const held = ((Math.min(total, limit) - Math.min(spent, limit)) / scale) * 100
   return (
-    <div aria-hidden className={cn('relative h-1', onBoard ? 'bg-board-line' : 'bg-rule', className)}>
+    <div aria-hidden className={cn('relative h-1 forced-color-adjust-none', onBoard ? 'bg-board-line' : 'bg-rule', className)}>
       <div
         // A limit bar reports state, so it wears the state colour its status label names; over dims the spent part so the red overage leads.
         className={cn(
@@ -275,7 +275,7 @@ export function LimitBar({
 /** L4: one square per day of the cycle for a per-day limit. `onBoard` draws it on the board. */
 export function DayStrip({ days, onBoard, className }: { days: StripDay['state'][]; onBoard?: boolean; className?: string }) {
   return (
-    <div aria-hidden className={cn('grid gap-[3px]', className)} style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
+    <div aria-hidden className={cn('grid gap-[3px] forced-color-adjust-none', className)} style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
       {days.map((s, i) => (
         <span
           key={i}

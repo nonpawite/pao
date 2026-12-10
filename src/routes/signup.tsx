@@ -33,7 +33,8 @@ function Signup() {
   // A link whose invite is used, expired or revoked says so on arrival, before anything is typed.
   const [codeEdited, setCodeEdited] = useState(false)
   const deadInvite = !!search.invite && !data.invite && !codeEdited
-  const [error, setError] = useState('')
+  // A key, not a sentence, so switching the language rewrites a shown error too.
+  const [error, setError] = useState<MessageKey | ''>('')
   const { check, field, message } = useFieldErrors()
   const [busy, setBusy] = useState(false)
   // Until the page is live, the form would post natively and reload; wait for hydration instead.
@@ -63,7 +64,7 @@ function Signup() {
       PASSWORD_TOO_SHORT: 'passwordShort',
       INVALID_EMAIL: 'emailInvalid',
     }
-    if (res.error) return setError(t(known[res.error.code ?? ''] ?? 'signUpFailed'))
+    if (res.error) return setError(known[res.error.code ?? ''] ?? 'signUpFailed')
     await router.navigate({ to: '/setup' })
   }
 
@@ -135,7 +136,7 @@ function Signup() {
         </div>
         {error && (
           <p role="alert" className="text-[14px] text-over-text">
-            {error}
+            {t(error)}
           </p>
         )}
         <Button type="submit" size="lg" disabled={busy || !live} className="mt-1 w-full">
