@@ -162,8 +162,8 @@ function Filters({
           { value: 'all', label: t('periodAll') },
           { value: 'custom', label: t('periodCustom') },
         ]}
-        // Five periods do not fit a phone's width: the strip scrolls rather than cutting the words.
-        className="m-3 mb-0 overflow-x-auto lg:m-4 lg:mb-0 max-lg:[&>button]:flex-none max-lg:[&>button]:px-4"
+        // Five periods do not fit a phone's width: the strip scrolls rather than cutting the words, and the fade at the edge says so.
+        className="m-3 mb-0 overflow-x-auto lg:m-4 lg:mb-0 max-lg:pr-10 max-lg:[mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)] max-lg:[&>button]:flex-none max-lg:[&>button]:px-4"
       />
       <div className="flex flex-wrap items-center gap-2 p-3 lg:p-4">
         {s.period === 'custom' && (

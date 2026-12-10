@@ -2,7 +2,6 @@ import { Link, useRouter } from '@tanstack/react-router'
 import { CaretDown, CaretRight, Check } from '@phosphor-icons/react'
 import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
 import type { HTMLAttributes, KeyboardEvent, MouseEvent, ReactNode } from 'react'
-import { toast } from 'sonner'
 
 import { Button } from '#/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '#/components/ui/dialog'
@@ -197,6 +196,8 @@ export function AddEntryForm({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [said, setSaid] = useState('')
+  // The line just removed, which the status line's Undo puts back.
+  const [gone, setGone] = useState<Awaited<ReturnType<typeof deleteEntry>> | null>(null)
   const [batch, setBatch] = useState(false)
   const [keep, setKeep] = useState(readKeep)
   const [opened, setOpened] = useState<string | null>(null)
@@ -216,7 +217,13 @@ export function AddEntryForm({
   // "Saved …" stands in the effect line's place for a moment, so a one-tap chip visibly did something.
   useEffect(() => {
     if (!said) return
-    const id = setTimeout(() => setSaid(''), 5000)
+    const id = setTimeout(
+      () => {
+        setSaid('')
+        setGone(null)
+      },
+      gone ? 10000 : 5000,
+    )
     return () => clearTimeout(id)
   }, [said])
 
@@ -318,6 +325,7 @@ export function AddEntryForm({
       }
       if (id) await updateEntry({ data: { id, ...data } })
       else await addEntry({ data: line.billId ? { ...data, billId: line.billId, billFor: line.billFor } : data })
+      setGone(null)
       setSaid(
         line.kind === 'income'
           ? t('savedIncome', { amount: money(line.amount) })
@@ -379,9 +387,19 @@ export function AddEntryForm({
     setCategoryId(null)
   }
 
+  // A button that goes away hands focus on; a tap on the phone sheet never took it, so focus stays put (keepFocus).
+  function handOff(to: HTMLElement | null | undefined) {
+    if (!phone || document.activeElement instanceof HTMLButtonElement) to?.focus()
+  }
+
+  // Confirmed on the sheet's own status line, not a toast: the sheet's overlay would take the toast's Undo click.
   async function remove(r: DayEntry) {
+    const i = rows?.findIndex((x) => x.id === r.id) ?? -1
+    const next = rows?.[i + 1] ?? rows?.[i - 1]
+    handOff((next && listRef.current?.querySelector<HTMLElement>(`[data-line="${next.id}"]`)) || amountRef.current)
     setOpened(null)
     setSaid('')
+    setGone(null)
     if (editing?.id === r.id) cancelEdit()
     let was: Awaited<ReturnType<typeof deleteEntry>>
     try {
@@ -393,22 +411,22 @@ export function AddEntryForm({
     setVersion((v) => v + 1)
     void router.invalidate()
     const name = `${r.note || (r.kind === 'income' ? t('income') : catName(r.categoryId))} ${money(r.amount)}`
-    toast.success(t('removedName', { name }), {
-      duration: 10000,
-      action: {
-        label: t('undo'),
-        onClick: async () => {
-          try {
-            await addEntry({ data: was })
-            setVersion((v) => v + 1)
-            await router.invalidate()
-            toast.success(t('entryBack'))
-          } catch {
-            toast.error(t('somethingWrong'))
-          }
-        },
-      },
-    })
+    setGone(was)
+    setSaid(t('removedName', { name }))
+  }
+
+  async function undo() {
+    if (!gone) return
+    handOff(amountRef.current)
+    setGone(null)
+    try {
+      await addEntry({ data: gone })
+      setVersion((v) => v + 1)
+      void router.invalidate()
+      setSaid(t('entryBack'))
+    } catch {
+      setError(t('somethingWrong'))
+    }
   }
 
   function pickDate(d: string) {
@@ -554,6 +572,7 @@ export function AddEntryForm({
               <li key={r.id} className="relative grid after:absolute after:inset-x-1.5 after:bottom-0 after:h-px after:bg-rule">
                 <button
                   type="button"
+                  data-line={r.id}
                   aria-expanded={opened === r.id}
                   onClick={() => setOpened(opened === r.id ? null : r.id)}
                   className={cn(
@@ -630,7 +649,15 @@ export function AddEntryForm({
             <span className="caps flex items-baseline gap-2 text-[11px] text-on-board-2">
               {editing ? t('editingLine') : t('nextLine')}
               {editing && (
-                <button type="button" onClick={cancelEdit} {...keepFocus} className="text-on-board underline underline-offset-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    handOff(amountRef.current)
+                    cancelEdit()
+                  }}
+                  {...keepFocus}
+                  className="text-on-board underline underline-offset-2"
+                >
                   {t('cancelEdit')}
                 </button>
               )}
@@ -685,7 +712,8 @@ export function AddEntryForm({
         )}
 
         {/* Read out from the live line below, like "Saved", so it is heard once. */}
-        {effect ? (
+        {/* A removal holds the line until it times out, so its Undo stays where it was. */}
+        {effect && !gone ? (
           <p
             aria-hidden
             className={cn(
@@ -697,13 +725,23 @@ export function AddEntryForm({
             {effectText}
           </p>
         ) : said ? (
-          <p aria-hidden className="caps flex items-center gap-2 rounded-sm bg-plate px-3 py-2.5 text-[13px] text-ink-2">
-            <Check weight="bold" className="size-3.5 shrink-0 text-ok-text" />
-            {said}
+          <p className="caps flex items-center gap-2 rounded-sm bg-plate px-3 py-2.5 text-[13px] text-ink-2" {...keepFocus}>
+            <Check aria-hidden weight="bold" className="size-3.5 shrink-0 text-ok-text" />
+            <span aria-hidden>{said}</span>
+            {gone && (
+              // Full tap height, overhanging the line's padding so the line keeps its height.
+              <button
+                type="button"
+                onClick={() => void undo()}
+                className="ml-auto -my-[13px] h-11 shrink-0 px-2 text-ink underline underline-offset-2 lg:-my-[7px] lg:h-8"
+              >
+                {t('undo')}
+              </button>
+            )}
           </p>
         ) : (
-          // Its room is kept once an amount is typed, so picking a category does not push the grid under the thumb.
-          kind === 'expense' && !!amount && <p aria-hidden className="caps invisible px-3 py-2.5 text-[13px]">&nbsp;</p>
+          // Its room is kept from the start, so neither the first digit nor a category pick pushes the grid under the thumb.
+          kind === 'expense' && <p aria-hidden className="caps invisible px-3 py-2.5 text-[13px]">&nbsp;</p>
         )}
 
         {kind === 'expense' &&

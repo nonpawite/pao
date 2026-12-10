@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 
 import { useCategoryColor } from '#/components/app/charts'
 import { useActivePocket, useMoney, useT } from '#/components/app/context'
-import { DayStrip, useDocumentTitle } from '#/components/app/kit'
+import { DayStrip, LimitBar, useDocumentTitle } from '#/components/app/kit'
 import { Button } from '#/components/ui/button'
 import { cn } from '#/lib/utils'
 import { getRecap } from '#/server/review'
@@ -37,6 +37,18 @@ function Recap() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+  // The last card has no Next: stepping onto it hands focus to its first action, and stepping off it hands focus to Back,
+  // so focus never drops to the page.
+  const keep = useRef<HTMLAnchorElement>(null)
+  const backButton = useRef<HTMLButtonElement>(null)
+  const was = useRef(i)
+  useEffect(() => {
+    const end = total.current - 1
+    if (stepped && i >= end) keep.current?.focus()
+    // The browser blurs a focused element in a card going inert only later, so look for either.
+    else if (was.current >= end && (document.activeElement === document.body || document.activeElement?.closest('[inert]'))) backButton.current?.focus()
+    was.current = i
+  }, [i, stepped])
 
   if (data.empty)
     return (
@@ -117,7 +129,20 @@ function Recap() {
       ),
     })),
     ...(data.best
-      ? [{ key: 'best', body: <Statement>{t('stayedUnder', { category: data.best.name, pct: data.best.pct })}</Statement> }]
+      ? [
+          {
+            key: 'best',
+            body: (
+              <>
+                <Statement>{t('stayedUnder', { category: data.best.name, pct: data.best.pct })}</Statement>
+                <div className="grid gap-2 pt-4">
+                  <LimitBar spent={data.best.spent} limit={data.best.limit} state="ok" onBoard />
+                  <p className="caps text-[12px] text-on-board-2">{t('spentOfLimit', { spent: money(data.best.spent), limit: money(data.best.limit) })}</p>
+                </div>
+              </>
+            ),
+          },
+        ]
       : []),
     {
       key: 'next',
@@ -134,7 +159,9 @@ function Recap() {
           </ul>
           <div className="relative z-10 grid gap-2 pt-4">
             <Button asChild size="lg">
-              <Link to="/">{t('keepLimits')}</Link>
+              <Link ref={keep} to="/">
+                {t('keepLimits')}
+              </Link>
             </Button>
             <Button asChild size="lg" variant="ghost" className="text-on-board hover:bg-flap">
               <Link to="/settings" search={{ pocket: pocket.id }}>{t('adjustLimits')}</Link>
@@ -146,7 +173,6 @@ function Recap() {
   ]
   total.current = cards.length
   const at = Math.min(i, cards.length - 1)
-  const card = cards[at]
   const last = at >= cards.length - 1
   const next = () => {
     setStepped(true)
@@ -180,28 +206,38 @@ function Recap() {
         </div>
 
         {/* The live region stays mounted while the card inside it changes, so each new card is read out, with its place. */}
-        <div aria-live={stepped ? 'polite' : 'off'} className="flex flex-1 flex-col">
-          <div key={card.key} className="flex flex-col gap-4 animate-in fade-in slide-in-from-right-4 duration-300">
-            <span className="sr-only">{position}</span>
-            {card.body}
-          </div>
+        {/* Every card sits in one cell, the others hidden, so the panel keeps the tallest card's height and the nav never jumps.
+            transition-none: duration-300 would ease visibility too, and a card still hidden cannot take focus. */}
+        <div aria-live={stepped ? 'polite' : 'off'} className="grid flex-1">
+          {cards.map((c, n) => (
+            <div
+              key={c.key}
+              inert={n !== at}
+              className={cn('col-start-1 row-start-1 flex flex-col gap-4 transition-none', n === at ? 'animate-in fade-in slide-in-from-right-4 duration-300' : 'invisible')}
+            >
+              {n === at && <span className="sr-only">{position}</span>}
+              {c.body}
+            </div>
+          ))}
         </div>
 
         {/* The way on, said out loud: Back, where you are, Next. */}
         <div className="relative z-10 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-          {/* Both stay mounted at the ends, aria-disabled not disabled, so keyboard focus never drops to the page. */}
+          {/* Back stays mounted at the start, aria-disabled not disabled, so keyboard focus never drops to the page. */}
           <span>
-            <Button variant="ghost" onClick={back} aria-disabled={at === 0} className={cn('-ml-3 text-on-board', endButton)}>
+            <Button ref={backButton} variant="ghost" onClick={back} aria-disabled={at === 0} className={cn('-ml-3 text-on-board', endButton)}>
               <CaretLeft aria-hidden weight="bold" />
               {t('back')}
             </Button>
           </span>
           <span className="font-board text-[13px] text-on-board-2">{position}</span>
           <span className="justify-self-end">
-            <Button onClick={next} aria-disabled={last} className={endButton}>
-              {t('next')}
-              <CaretRight aria-hidden weight="bold" />
-            </Button>
+            {!last && (
+              <Button onClick={next}>
+                {t('next')}
+                <CaretRight aria-hidden weight="bold" />
+              </Button>
+            )}
           </span>
         </div>
 

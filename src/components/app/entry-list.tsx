@@ -132,7 +132,14 @@ export function EntryRows({
     <div className="grid">
       {body}
       <Dialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)}>
-        <DialogContent className="max-w-sm">
+        {/* Focus on the dialog itself, as the bill dialog does, so Remove is not the one selected. */}
+        <DialogContent
+          className="max-w-sm"
+          onOpenAutoFocus={(e) => {
+            e.preventDefault()
+            ;(e.currentTarget as HTMLElement).focus()
+          }}
+        >
           <DialogTitle>{removing?.note || removing?.categoryName || t('income')}</DialogTitle>
           <DialogDescription>{removing && `${money(removing.amount, { currency: removing.currency })} · ${day(removing.occurredOn, true)}`}</DialogDescription>
           {/* Edit is the usual job, so it takes the primary place; Remove stays quiet and can be undone. */}

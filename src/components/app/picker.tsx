@@ -224,7 +224,19 @@ export function DatePicker({
   function onKey(e: KeyboardEvent<HTMLDivElement>) {
     const days: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }
     const months: Record<string, number> = { PageUp: -1, PageDown: 1 }
-    const next = e.key in days ? clamp(addDays(cursor, days[e.key])) : e.key in months ? toMonth(shiftMonth(month, months[e.key])) : null
+    // Home and End go to the week's first and last day, within the month, as on the bills calendar.
+    const col = cells.indexOf(cursor) % 7
+    const week: Record<string, number> = { Home: -col, End: 6 - col }
+    const last = addDays(`${shiftMonth(month, 1)}-01`, -1)
+    const inMonth = (d: ISODate) => (d < `${month}-01` ? `${month}-01` : d > last ? last : d)
+    const next =
+      e.key in days
+        ? clamp(addDays(cursor, days[e.key]))
+        : e.key in months
+          ? toMonth(shiftMonth(month, months[e.key]))
+          : e.key in week
+            ? clamp(inMonth(addDays(cursor, week[e.key])))
+            : null
     if (!next) return
     e.preventDefault()
     // The day may be in a month not drawn yet: draw it now, so focus never drops to the page between keys.

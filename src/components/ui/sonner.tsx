@@ -12,7 +12,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
       className="toaster group"
       toastOptions={{
         classNames: {
-          actionButton: "!rounded-sm !bg-ink !text-[13px] !font-medium !text-ground",
+          // Sonner's own CSS drops the outline, so the app's focus ring and phone tap height need `!`.
+          actionButton:
+            "!h-11 !rounded-sm !bg-ink !px-3 !text-[13px] !font-medium !text-ground focus-visible:!shadow-none focus-visible:!outline-2 focus-visible:!outline-offset-2 focus-visible:!outline-(--focus) lg:!h-8",
         },
       }}
       icons={{

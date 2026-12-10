@@ -374,13 +374,22 @@ export function WeekdayBars({ values, names }: { values: number[]; names: string
   const max = Math.max(...values, 1)
   const top = values.indexOf(Math.max(...values))
   const shownLabel = hover ?? top
+  // A finger lifts off the chart, so its readout stays until a tap somewhere else.
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (hover === null) return
+    const away = (e: Event) => !ref.current?.contains(e.target as Node) && setHover(null)
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [hover !== null])
   return (
     // Hover clears only when the pointer leaves the chart, so crossing the gap between two bars keeps the last day.
     <div
+      ref={ref}
       className="grid grid-cols-7 items-end gap-2 pt-6"
       role="img"
       aria-label={`${t('byWeekday')}: ${values.map((v, i) => `${names[i]} ${money(v)}`).join(', ')}`}
-      onPointerLeave={() => setHover(null)}
+      onPointerLeave={(e) => e.pointerType !== 'touch' && setHover(null)}
     >
       {values.map((v, i) => (
         <div key={i} onPointerEnter={() => setHover(i)} className="grid h-40 grid-rows-[1fr_auto] justify-items-center gap-1.5">

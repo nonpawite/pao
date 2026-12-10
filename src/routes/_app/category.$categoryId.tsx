@@ -153,7 +153,7 @@ function DayView({ c }: { c: CategoryDetail }) {
             {Array.from({ length: lead }, (_, i) => (
               <span key={`lead-${i}`} />
             ))}
-            {/* State as a tint with its text shade, like a status word; today wears the pocket's accent ring. */}
+            {/* State as a tint with its text shade, like a status word (10%: a stronger tint pulls the number under 4.5:1); today wears the pocket's accent ring. */}
             {d.strip.map((s) => (
               <span
                 key={s.date}
@@ -161,8 +161,8 @@ function DayView({ c }: { c: CategoryDetail }) {
                 aria-current={s.state === 'today' ? 'date' : undefined}
                 className={cn(
                   'grid aspect-square place-items-center rounded-sm font-board text-[13px] font-semibold',
-                  s.state === 'under' && 'bg-ok/15 text-ok-text',
-                  s.state === 'over' && 'bg-over/15 text-over-text',
+                  s.state === 'under' && 'bg-ok/10 text-ok-text',
+                  s.state === 'over' && 'bg-over/10 text-over-text',
                   s.state === 'today' && 'ring-2 ring-sign ring-inset',
                   s.state === 'future' && 'bg-plate text-ink-2',
                 )}

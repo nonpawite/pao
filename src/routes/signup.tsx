@@ -131,8 +131,13 @@ function Signup() {
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="new-password">{t('password')}</Label>
-          <Input id="new-password" name="password" type="password" required minLength={8} autoComplete="new-password" {...field('password')} />
-          {message('password')}
+          <Input id="new-password" name="password" type="password" required minLength={8} autoComplete="new-password" {...field('password', 'password-hint')} />
+          {/* The rule up front, quietly; a failed check says it again in red in its place. */}
+          {message('password') ?? (
+            <p id="password-hint" className="text-[13px] text-ink-2">
+              {t('passwordShort')}
+            </p>
+          )}
         </div>
         {error && (
           <p role="alert" className="text-[14px] text-over-text">

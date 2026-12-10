@@ -30,6 +30,8 @@ function Review() {
   const partial = data.range === 'cycle'
   // A year range starts and ends on the same date, so it needs its years.
   const year = (d: string) => `${day(d)} ${Number(d.slice(0, 4)) + names.yearOffset}`
+  // CycleBars drops the cycles before the first entry.
+  const cyclesShown = data.history.length - data.history.findIndex((b) => b.hasData || b.current)
   const span = data.from.slice(0, 4) === data.to.slice(0, 4) ? range(data.from, data.to) : `${year(data.from)} – ${year(data.to)}`
 
   return (
@@ -75,8 +77,9 @@ function Review() {
         )}
 
         {facts && (
-          // One panel split three ways, not three cards under the big figure.
-          <div className="board grid grid-cols-[repeat(3,1fr)] divide-x divide-board-line rounded-lg lg:col-span-6">
+          // One panel split three ways, not three cards under the big figure. A figure never breaks, so its column grows
+          // past a third at a large text size; the words column gives way and wraps.
+          <div className="board grid grid-cols-[repeat(2,minmax(min-content,1fr))_minmax(0,1fr)] divide-x divide-board-line rounded-lg lg:col-span-6">
             <Fact label={t('avgADay')} value={money(facts.avgPerDay)} />
             <Fact label={t('biggestDay')} value={money(facts.biggest.amount)} sub={day(facts.biggest.date, true)} />
             {facts.most && (
@@ -118,7 +121,8 @@ function Review() {
           </Tile>
         )}
 
-        <Tile title={t('spentPerCycle')} className="lg:col-span-2">
+        {/* The chart always shows the recent cycles, whatever the range, so it says how many. */}
+        <Tile title={t('spentPerCycle')} aside={cyclesShown > 1 ? t('lastNCycles', { n: cyclesShown }) : t('thisCycle')} className="lg:col-span-2">
           <CycleBars bars={data.history} cycle={data.cycle} className="h-36" />
         </Tile>
       </div>
@@ -253,8 +257,7 @@ function ByCategory({ data, className }: { data: ReviewData; className?: string 
 
 function Fact({ label, value, sub, text }: { label: string; value: string; sub?: string; text?: boolean }) {
   return (
-    // No min-w-0: a figure never truncates, so its column widens and the labels wrap instead.
-    <div className="grid content-start gap-1 p-3 lg:p-5">
+    <div className={cn('grid content-start gap-1 p-3 break-words lg:p-5', text && 'grid-cols-[minmax(0,1fr)]')}>
       <span className="caps text-[12px] text-on-board-2">{label}</span>
       <span className={cn('font-semibold', text ? 'text-[17px] break-words lg:text-[20px]' : 'font-board text-[17px] whitespace-nowrap lg:text-[26px]')}>{value}</span>
       {sub && <span className="text-[12px] text-on-board-2">{sub}</span>}

@@ -81,7 +81,8 @@ export function Board({ children, className }: { children: ReactNode; className?
 /** A label line in a panel: quiet labels, left and right. */
 export function BoardLine({ left, right, className }: { left: ReactNode; right?: ReactNode; className?: string }) {
   return (
-    <div className={cn('caps flex items-center justify-between gap-3 text-[12px] leading-4 text-on-board-2', className)}>
+    // Wraps, so at a large text size the right side drops under the left instead of overlapping it.
+    <div className={cn('caps flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[12px] leading-4 text-on-board-2', className)}>
       <span className="min-w-0">{left}</span>
       {right && <span className="shrink-0">{right}</span>}
     </div>
@@ -176,11 +177,15 @@ export function Segmented<T extends string>({
   className?: string
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  const mounted = useRef(false)
-  // A strip that scrolls (Spending's periods on a phone) keeps the chosen option in view.
+  // A strip that scrolls (Spending's periods on a phone) keeps the chosen option in view, centred clear of its edge fade.
+  // Sideways only, so a strip below the fold never scrolls the page.
   useEffect(() => {
-    if (mounted.current) ref.current?.querySelector('[aria-checked=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    mounted.current = true
+    const el = ref.current
+    const on = el?.querySelector('[aria-checked=true]')
+    if (!el || !on) return
+    const a = on.getBoundingClientRect()
+    const b = el.getBoundingClientRect()
+    el.scrollLeft += (a.left + a.right - b.left - b.right) / 2
   }, [value])
   return (
     <div ref={ref} role="radiogroup" aria-label={label} onKeyDown={onRadioKeys} className={cn('flex gap-0.5 rounded-sm bg-plate p-0.5', className)}>
@@ -337,7 +342,7 @@ export function Tile({ title, aside, className, children }: { title: ReactNode; 
       {/* Wraps rather than truncating, so a large text size keeps the title and the aside's figure whole. */}
       <div className="caps flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[13px] leading-5 text-on-board-2">
         <h2 className="min-w-0 font-medium break-words text-on-board">{title}</h2>
-        {aside && <span className="shrink-0">{aside}</span>}
+        {aside && <span className="min-w-0 break-words">{aside}</span>}
       </div>
       {children}
     </Board>

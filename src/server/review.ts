@@ -65,7 +65,8 @@ export const getReview = createServerFn({ method: 'GET' })
           .filter((r) => r.kind === 'expense' && r.occurredOn >= prev.start && r.occurredOn <= cutoff)
           .reduce((s, r) => s + r.amount, 0)
       }
-    } else if (data.range === 'last3' && [4, 5, 6].some((i) => per[i].count)) {
+    } else if (data.range === 'last3' && [4, 5, 6].every((i) => per[i].count)) {
+      // Only a full earlier window compares: one with a cycle of no entries would read as spending more.
       compare = sum([4, 5, 6], (i) => per[i].spent)
     }
 
@@ -165,7 +166,7 @@ export const getRecap = createServerFn({ method: 'GET' }).handler(async () => {
 
   const best = cats
     .filter((c) => c.limitType === 'cycle' && c.limitAmount > 0)
-    .map((c) => ({ id: c.id, name: c.name, ratio: (per[1].byCategory.get(c.id) ?? 0) / c.limitAmount }))
+    .map((c) => ({ id: c.id, name: c.name, spent: per[1].byCategory.get(c.id) ?? 0, limit: c.limitAmount, ratio: (per[1].byCategory.get(c.id) ?? 0) / c.limitAmount }))
     .filter((c) => c.ratio <= 1)
     .sort((a, b) => a.ratio - b.ratio)[0]
 
@@ -182,7 +183,7 @@ export const getRecap = createServerFn({ method: 'GET' }).handler(async () => {
     keptDelta: keptBefore === null ? null : kept - keptBefore,
     top,
     daily,
-    best: best ? { name: best.name, pct: Math.round(best.ratio * 100) } : null,
+    best: best ? { name: best.name, pct: Math.round(best.ratio * 100), spent: best.spent, limit: best.limit } : null,
     limits: cats
       .filter((c) => c.limitType !== 'none')
       .map((c) => ({ id: c.id, name: c.name, limitType: c.limitType, limit: c.limitAmount })),

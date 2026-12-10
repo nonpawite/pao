@@ -218,8 +218,8 @@ export const en = {
   recapReady: 'Your {range} recap is ready',
   open: 'Open',
   dismiss: 'Dismiss',
-  keptMore: '{amount} more than the cycle before.',
-  keptLess: '{amount} less than the cycle before.',
+  keptMore: 'You kept {amount} more than the cycle before.',
+  keptLess: 'You kept {amount} less than the cycle before.',
   overOnDays: '{category} went over on {n} days.',
   neverOver: '{category} stayed under every day.',
   stayedUnder: '{category} used {pct}% of its limit.',
@@ -537,6 +537,11 @@ export const en = {
   overOnDaysOne: '{category} went over on 1 day.',
   view: 'View',
   toPayThisCycle: 'To pay this cycle',
+  spentOfLimit: '{spent} of {limit}',
+  lastNCycles: 'Last {n} cycles',
+  pageMissing: 'This page does not exist.',
+  pageFailed: 'Something went wrong loading this page.',
+  tryAgain: 'Try again',
 } as const
 
 export type MessageKey = keyof typeof en
