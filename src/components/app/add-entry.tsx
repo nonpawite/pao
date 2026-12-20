@@ -146,8 +146,13 @@ const aboveKeyboard = (sheet: HTMLDivElement | null) => {
   vv.addEventListener('resize', fit)
   vv.addEventListener('scroll', fit)
   sheet.addEventListener('focusin', fit)
+  // The day's tape and the chips load after the sheet opens and push the board down under the pinned Add.
+  const grown = new ResizeObserver(fit)
+  const form = sheet.querySelector('[data-sheet-scroll] > *')
+  if (form) grown.observe(form)
   fit()
   return () => {
+    grown.disconnect()
     cancelAnimationFrame(frame)
     vv.removeEventListener('resize', fit)
     vv.removeEventListener('scroll', fit)
@@ -913,8 +918,9 @@ export function AddEntryForm({
               </kbd>
             )}
           </Button>
-          {phone && amountFocus && (
-            <div role="group" aria-label={t('amountHint')} className="grid grid-cols-5 gap-1.5" {...keepFocus}>
+          {/* Hidden, not unmounted: removing it as the amount blurs made the dialog's focus trap steal the tap on the note. */}
+          {phone && (
+            <div role="group" aria-label={t('amountHint')} hidden={!amountFocus} className="grid grid-cols-5 gap-1.5" {...keepFocus}>
               {([...operators, '='] as const).map((op) => (
                 <button
                   key={op}

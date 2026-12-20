@@ -416,7 +416,7 @@ function TwoStepRow({ open, onOpen, onClose }: RowProps) {
       <Dialog open={open} onOpenChange={(o) => !o && !codes && close()}>
         <DialogContent
           showCloseButton={!codes}
-          className="max-h-[calc(100dvh-4rem)] overflow-y-auto sm:max-w-md"
+          className="sm:max-w-md"
           // A stray tap beside the popup must not throw away a QR code already scanned.
           onInteractOutside={(e) => e.preventDefault()}
         >
@@ -669,7 +669,7 @@ function PasskeysRow({ open, onOpen, onClose }: RowProps) {
       <ValueRow label={label} value={passkeys?.length ? passkeys.map(nameOf).join(', ') : t('passkeysNone')} onOpen={onOpen} />
       <Dialog open={open} onOpenChange={(o) => !o && close()}>
         <DialogContent
-          className="max-h-[calc(100dvh-4rem)] overflow-y-auto sm:max-w-md"
+          className="sm:max-w-md"
           // A click on a password manager's own prompt lands outside the popup and must not close it.
           onInteractOutside={(e) => e.preventDefault()}
           // Escape leaves the rename, not the whole popup.
@@ -1051,7 +1051,7 @@ function Pockets() {
         }}
       >
         <DialogContent
-          className="max-h-[calc(100dvh-4rem)] overflow-y-auto sm:max-w-md"
+          className="sm:max-w-md"
           // The popup is mostly for looking; landing in the name field would invite an accidental rename.
           onOpenAutoFocus={(e) => {
             e.preventDefault()

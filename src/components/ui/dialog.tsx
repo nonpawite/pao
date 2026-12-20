@@ -86,6 +86,37 @@ export function useReturnFocus({
   }
 }
 
+/**
+ * A phone's keyboard shrinks the visual viewport, not the layout viewport a fixed dialog sits in, so it covered
+ * the lower half of a centred dialog and its Save. --vvt and --vvh place and cap the dialog in the part left visible.
+ */
+function useVisibleViewport() {
+  React.useEffect(() => {
+    const vv = window.visualViewport
+    if (!vv) return
+    const root = document.documentElement.style
+    const fit = () => {
+      root.setProperty("--vvt", `${vv.offsetTop}px`)
+      root.setProperty("--vvh", `${vv.height}px`)
+    }
+    const resized = () => {
+      fit()
+      // The field took focus before the keyboard rose; keep it in view as the dialog shrinks.
+      const field = document.activeElement
+      if (field instanceof HTMLElement && field.closest("[data-slot=dialog-content]")) requestAnimationFrame(() => field.scrollIntoView({ block: "nearest" }))
+    }
+    fit()
+    vv.addEventListener("resize", resized)
+    vv.addEventListener("scroll", fit)
+    return () => {
+      vv.removeEventListener("resize", resized)
+      vv.removeEventListener("scroll", fit)
+      root.removeProperty("--vvt")
+      root.removeProperty("--vvh")
+    }
+  }, [])
+}
+
 function DialogContent({
   className,
   children,
@@ -98,13 +129,14 @@ function DialogContent({
 }) {
   const locale = useLocale()
   const focus = useReturnFocus({ onOpenAutoFocus, onCloseAutoFocus })
+  useVisibleViewport()
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg bg-ground p-6 dark:border dark:border-rule-strong forced-colors:border shadow-[0_24px_48px_-16px_rgb(0_0_0/0.45)] duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
+          "fixed top-[calc(var(--vvt,0px)_+_var(--vvh,100dvh)_/_2)] left-[50%] z-50 grid max-h-[calc(var(--vvh,100dvh)_-_2rem)] w-full max-w-[calc(100%-2rem)] overflow-y-auto translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg bg-ground p-6 dark:border dark:border-rule-strong forced-colors:border shadow-[0_24px_48px_-16px_rgb(0_0_0/0.45)] duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
           className
         )}
         {...props}

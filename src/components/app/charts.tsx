@@ -495,6 +495,10 @@ export function DailyBars({ running, plan, start, length }: { running: number[];
   // The bars are one Tab stop, on this day; arrows move along them.
   const [cursor, setCursor] = useState<number | null>(null)
   const barsRef = useRef<HTMLDivElement>(null)
+  // A finger can't hover and a bar is a few px wide: the first tap (or a drag along the bars) shows a day, a tap on it opens it.
+  const shownByTouch = useRef<number | null>(null)
+  const tapped = useRef(false)
+  const pressX = useRef(0)
   const spent = running.map((v, d) => v - (running[d - 1] ?? 0))
   const today = spent.length - 1
   const perDay = plan ? plan / length : 0
@@ -522,8 +526,17 @@ export function DailyBars({ running, plan, start, length }: { running: number[];
         role="group"
         aria-label={t('dayByDay')}
         onKeyDown={onKey}
-        className="relative flex h-36 items-end"
-        onPointerLeave={() => setHover(null)}
+        className="relative flex h-36 touch-pan-y items-end"
+        onPointerLeave={(e) => e.pointerType !== 'touch' && setHover(null)}
+        onPointerDown={(e) => (pressX.current = e.clientX)}
+        onPointerMove={(e) => {
+          // A finger wobbles on a tap; only a drag of 8px or more scrubs.
+          if (e.pointerType !== 'touch' || Math.abs(e.clientX - pressX.current) < 8) return
+          const box = e.currentTarget.getBoundingClientRect()
+          const d = Math.min(today, Math.max(0, Math.floor(((e.clientX - box.left) / box.width) * length)))
+          shownByTouch.current = d
+          setHover(d)
+        }}
       >
         {perDay > 0 && (
           <div
@@ -557,6 +570,14 @@ export function DailyBars({ running, plan, start, length }: { running: number[];
               tabIndex={d === stop ? 0 : -1}
               aria-label={`${day(date)} ${money(spent[d])}`}
               onPointerEnter={() => setHover(d)}
+              onPointerDown={(e) => (tapped.current = e.pointerType === 'touch')}
+              onClick={(e) => {
+                // Mouse, pen and keyboard (detail 0) open the day at once.
+                if (!tapped.current || e.detail === 0 || shownByTouch.current === d) return
+                e.preventDefault()
+                shownByTouch.current = d
+                setHover(d)
+              }}
               onFocus={() => {
                 setHover(d)
                 setCursor(d)
