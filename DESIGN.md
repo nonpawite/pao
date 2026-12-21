@@ -183,7 +183,8 @@ components:
     backgroundColor: "transparent"
     textColor: "{colors.ink-2}"
     rounded: "{rounded.control}"
-    padding: "6px 12px"
+    padding: "0 14px"
+    height: "44px"
   pocket-tab-active:
     textColor: "{colors.ink}"
   chip-selected:
