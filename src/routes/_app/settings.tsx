@@ -282,8 +282,9 @@ function Members({ data }: { data: NonNullable<Awaited<ReturnType<typeof getMemb
         </Row>
       ))}
       <Row className="grid gap-2">
+        {/* The field keeps room for its whole hint (196px); on the narrowest phones Invite wraps below it. */}
         <form
-          className="flex gap-2"
+          className="flex flex-wrap gap-2"
           onSubmit={async (e) => {
             e.preventDefault()
             let code = ''
@@ -298,7 +299,7 @@ function Members({ data }: { data: NonNullable<Awaited<ReturnType<typeof getMemb
           <Label htmlFor="invite-name" className="sr-only">
             {t('inviteFor')}
           </Label>
-          <Input id="invite-name" placeholder={t('inviteFor')} maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
+          <Input id="invite-name" placeholder={t('inviteFor')} maxLength={40} value={name} onChange={(e) => setName(e.target.value)} className="flex-[1_1_196px]" />
           <Button type="submit" variant="outline" className="shrink-0">
             <Plus aria-hidden weight="bold" />
             {t('makeInvite')}
