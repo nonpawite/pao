@@ -13,5 +13,6 @@ __unconfig*
 todos.json
 .playwright-mcp
 .output
-.impeccable/
+.impeccable/*
+!.impeccable/design-full.md
 .claude/*.lock
