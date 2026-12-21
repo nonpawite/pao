@@ -480,6 +480,14 @@
   animation-duration: 200ms;
 }
 
+/* While a field is typed in on a phone, the tab bar steps aside: a browser that shrinks the page for the keyboard
+   would otherwise lift it above the keyboard, over the field. */
+@media (pointer: coarse) {
+  :root:has(:is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea):focus) [data-tab-bar] {
+    display: none;
+  }
+}
+
 /* In forced colours, fills and box-shadow rings disappear; the chosen chip, thumb, day or tab keeps an outline. */
 @media (forced-colors: active) {
   [aria-checked='true'],

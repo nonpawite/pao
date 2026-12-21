@@ -186,7 +186,7 @@ export function BillForm({ draft, setDraft }: { draft: BillDraft | null; setDraf
   return (
     <Dialog open={!!draft} onOpenChange={(o) => !o && close()}>
       <DialogContent
-        className="max-h-[calc(100dvh-4rem)] overflow-y-auto sm:max-w-md"
+        className="sm:max-w-md"
         onOpenAutoFocus={(e) => {
           if (!draft?.id) return
           e.preventDefault()

@@ -117,7 +117,7 @@ function Spending() {
   )
 }
 
-// Wells, not outlined fields; focus is the global ink ring.
+// Wells, not outlined fields; focus is the global ink ring. A typed field goes 16px on phones, or iOS zooms in on focus.
 const field = 'h-11 rounded-sm bg-flap px-3 text-[14px] text-on-board placeholder:text-on-board-2 lg:h-10'
 
 /** The filter board: the period as a strip on top, then search and one select per dimension that has a choice to make. */
@@ -176,7 +176,7 @@ function Filters({
         <label className="relative flex min-w-0 flex-[2_1_180px] items-center">
           <span className="sr-only">{t('searchNotes')}</span>
           <MagnifyingGlass aria-hidden className="pointer-events-none absolute left-3 size-4 text-on-board-2" weight="bold" />
-          <input type="search" value={q} maxLength={100} onChange={(e) => setQ(e.target.value)} placeholder={t('searchNotes')} className={cn(field, 'w-full pl-9 [&::-webkit-search-cancel-button]:appearance-none')} />
+          <input type="search" value={q} maxLength={100} onChange={(e) => setQ(e.target.value)} placeholder={t('searchNotes')} className={cn(field, 'w-full pl-9 max-lg:text-[16px] max-lg:placeholder:text-[14px] [&::-webkit-search-cancel-button]:appearance-none')} />
         </label>
         <button
           type="button"

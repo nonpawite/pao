@@ -283,6 +283,7 @@ export function TabBar({ onAdd }: { onAdd: () => void }) {
   )
   return (
     <nav
+      data-tab-bar
       aria-label={t('mainNav')}
       className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-rule bg-board pb-[max(8px,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] lg:hidden"
     >

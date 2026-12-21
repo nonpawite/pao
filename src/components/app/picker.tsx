@@ -130,7 +130,7 @@ export function Picker<T extends string | number>({
                     pick(shown[0].value)
                   }
                 }}
-                className="h-11 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-on-board-2 [&::-webkit-search-cancel-button]:hidden"
+                className="h-11 min-w-0 flex-1 bg-transparent text-[16px] outline-none lg:text-[15px] placeholder:text-on-board-2 [&::-webkit-search-cancel-button]:hidden"
               />
             </label>
           )}
